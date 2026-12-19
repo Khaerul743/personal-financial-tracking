@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+model AppSettings {
+  id                 Int      @id @default(1)
+  pinHash            String?
+  cycleStartDay      Int      @default(1)
+  monthlyBudgetLimit Int?
+  currency           String   @default("IDR")
+  updatedAt          DateTime @updatedAt
+}
+
+model PaymentMethod {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  type         String        @default("BANK")
+  isActive     Boolean       @default(true)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+}
+
+model Category {
+  id           String          @id @default(cuid())
+  name         String          @unique
+  type         TransactionType @default(EXPENSE)
+  color        String?
+  sortOrder    Int             @default(0)
+  createdAt    DateTime        @default(now())
+  items        CategoryItem[]
+  transactions Transaction[]
+  budget       CategoryBudget?
+}
+
+model CategoryBudget {
+  id         String   @id @default(cuid())
+  categoryId String   @unique
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  limit      Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model SavingGoal {
+  id           String             @id @default(cuid())
+  name         String
+  targetAmount Int
+  deadline     DateTime?
+  color        String?
+  isCompleted  Boolean            @default(false)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  allocations  SavingAllocation[]
+}
+
+model SavingAllocation {
+  id           String     @id @default(cuid())
+  savingGoalId String
+  savingGoal   SavingGoal @relation(fields: [savingGoalId], references: [id], onDelete: Cascade)
+  amount       Int
+  note         String?
+  date         DateTime   @default(now())
+  createdAt    DateTime   @default(now())
+
+  @@index([savingGoalId])
+  @@index([date])
+}
+
+model CategoryItem {
+  id           String        @id @default(cuid())
+  name         String
+  categoryId   String
+  category     Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+
+  @@unique([categoryId, name])
+}
+
+model Place {
+  id           String        @id @default(cuid())
+  name         String        @unique
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+}
+
+model Transaction {
+  id              String          @id @default(cuid())
+  type            TransactionType
+  amount          Int
+  date            DateTime
+  description     String?
+  categoryId      String?
+  category        Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  itemId          String?
+  item            CategoryItem?   @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  placeId         String?
+  place           Place?          @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  paymentMethodId String?
+  paymentMethod   PaymentMethod?  @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([date])
+  @@index([type, date])
+  @@index([categoryId])
+  @@index([paymentMethodId])
+  @@index([placeId])
+}
+
