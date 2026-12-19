@@ -439,17 +439,19 @@ export function AssetsClient({
         </section>
       </div>
 
-      {/* Monthly Growth Chart */}
+      {/* Monthly Growth Line Chart */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">
-            Grafik Pertumbuhan Total Aset
-          </h2>
-          {snapshots.length > 0 && (
-            <span className="text-[11px] text-slate-400">
-              Ketuk batang untuk detail
-            </span>
-          )}
+          <div>
+            <h2 className="text-sm font-semibold">
+              Grafik Pertumbuhan Total Aset
+            </h2>
+            {snapshots.length > 0 && (
+              <p className="text-[11px] text-slate-400">
+                Ketuk titik bulan untuk melihat nilai aset
+              </p>
+            )}
+          </div>
         </div>
         {(() => {
           const sel =
@@ -473,41 +475,186 @@ export function AssetsClient({
             Tambahkan pos aset di bawah, lalu klik &ldquo;Catat Snapshot Bulan Ini&rdquo;.
           </p>
         ) : (
-          <div className="flex items-end gap-3 overflow-x-auto pb-2 pt-4">
-            {snapshots.slice(-12).map((s, idx) => {
-              const hPct = Math.round((s.totalValue / maxSnapshotVal) * 100);
-              const isSelected =
-                (selectedSnapshotId ?? latestSnapshot?.id) === s.id;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setSelectedSnapshotId(s.id)}
-                  className={`group flex min-w-[54px] flex-1 flex-col items-center gap-1.5 rounded-xl p-1.5 transition ${
-                    isSelected
-                      ? "bg-emerald-50/80 ring-1 ring-emerald-300 dark:bg-emerald-950/40 dark:ring-emerald-800"
-                      : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                  }`}
+          (() => {
+            const chartSnapshots = snapshots.slice(-12);
+            const W = 640;
+            const H = 210;
+            const PAD_L = 48;
+            const PAD_R = 20;
+            const PAD_T = 24;
+            const PAD_B = 28;
+            const plotW = W - PAD_L - PAD_R;
+            const plotH = H - PAD_T - PAD_B;
+
+            const getX = (idx: number) =>
+              chartSnapshots.length <= 1
+                ? PAD_L + plotW / 2
+                : PAD_L + (idx / (chartSnapshots.length - 1)) * plotW;
+
+            const getY = (val: number) =>
+              PAD_T + plotH - (val / maxSnapshotVal) * plotH;
+
+            const linePath = chartSnapshots
+              .map(
+                (s, i) =>
+                  `${i === 0 ? "M" : "L"}${getX(i).toFixed(1)},${getY(s.totalValue).toFixed(1)}`,
+              )
+              .join(" ");
+
+            const areaPath =
+              chartSnapshots.length > 1
+                ? `${linePath} L${getX(chartSnapshots.length - 1).toFixed(1)},${(PAD_T + plotH).toFixed(1)} L${getX(0).toFixed(1)},${(PAD_T + plotH).toFixed(1)} Z`
+                : "";
+
+            return (
+              <div className="w-full overflow-x-auto">
+                <svg
+                  viewBox={`0 0 ${W} ${H}`}
+                  className="h-52 w-full min-w-[420px] select-none"
+                  role="img"
+                  aria-label="Grafik garis pertumbuhan total aset bulanan"
                 >
-                  <span className="text-[10px] font-semibold text-slate-600 transition-colors group-hover:text-emerald-600 dark:text-slate-300 dark:group-hover:text-emerald-400">
-                    {formatCompactIDR(s.totalValue)}
-                  </span>
-                  <div className="flex h-32 w-7 items-end rounded-lg bg-slate-100 dark:bg-slate-800 sm:w-9">
-                    <div
-                      className="animate-bar-y w-full rounded-lg bg-emerald-500 transition-opacity group-hover:opacity-85"
-                      style={{
-                        height: `${Math.max(hPct, 6)}%`,
-                        animationDelay: `${idx * 60}ms`,
-                      }}
+                  <defs>
+                    <linearGradient id="emeraldArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
+                      <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
+
+                  {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+                    const y = PAD_T + plotH * (1 - t);
+                    const val = Math.round(maxSnapshotVal * t);
+                    return (
+                      <g key={t}>
+                        <line
+                          x1={PAD_L}
+                          x2={W - PAD_R}
+                          y1={y}
+                          y2={y}
+                          stroke="currentColor"
+                          className="text-slate-200 dark:text-slate-800"
+                          strokeDasharray="3 3"
+                        />
+                        <text
+                          x={PAD_L - 6}
+                          y={y + 3}
+                          textAnchor="end"
+                          className="fill-slate-400 text-[10px]"
+                        >
+                          {formatCompactIDR(val)}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {areaPath && <path d={areaPath} fill="url(#emeraldArea)" />}
+
+                  {chartSnapshots.length > 1 && (
+                    <path
+                      d={linePath}
+                      fill="none"
+                      stroke="#10b981"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="animate-line-draw"
                     />
-                  </div>
-                  <span className="text-[11px] font-medium text-slate-500 transition-colors group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-slate-100">
-                    {formatMonthLabel(s.monthKey)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  )}
+
+                  {chartSnapshots.map((s, idx) => {
+                    const x = getX(idx);
+                    const y = getY(s.totalValue);
+                    const isSelected =
+                      (selectedSnapshotId ?? latestSnapshot?.id) === s.id;
+
+                    const boxW = 114;
+                    const boxH = 34;
+                    const boxX = Math.min(
+                      Math.max(x - boxW / 2, PAD_L),
+                      W - PAD_R - boxW,
+                    );
+                    const boxY = Math.max(4, y - boxH - 10);
+
+                    return (
+                      <g key={s.id}>
+                        <text
+                          x={x}
+                          y={H - 6}
+                          textAnchor="middle"
+                          className={`text-[10.5px] ${
+                            isSelected
+                              ? "fill-emerald-600 font-bold dark:fill-emerald-400"
+                              : "fill-slate-400"
+                          }`}
+                        >
+                          {formatMonthLabel(s.monthKey)}
+                        </text>
+
+                        {isSelected && (
+                          <line
+                            x1={x}
+                            x2={x}
+                            y1={PAD_T}
+                            y2={PAD_T + plotH}
+                            stroke="#10b981"
+                            strokeOpacity="0.35"
+                            strokeWidth="1.5"
+                          />
+                        )}
+
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r={isSelected ? 5.5 : 3.5}
+                          fill="#10b981"
+                          stroke="#ffffff"
+                          strokeWidth={isSelected ? 2 : 1.5}
+                        />
+
+                        {isSelected && (
+                          <g className="pointer-events-none">
+                            <rect
+                              x={boxX}
+                              y={boxY}
+                              width={boxW}
+                              height={boxH}
+                              rx={8}
+                              className="fill-slate-900 dark:fill-slate-100"
+                            />
+                            <text
+                              x={boxX + boxW / 2}
+                              y={boxY + 13}
+                              textAnchor="middle"
+                              className="fill-white text-[9.5px] font-semibold dark:fill-slate-900"
+                            >
+                              {formatMonthLabel(s.monthKey)}
+                            </text>
+                            <text
+                              x={boxX + boxW / 2}
+                              y={boxY + 26}
+                              textAnchor="middle"
+                              className="fill-emerald-300 text-[10px] font-bold dark:fill-emerald-600"
+                            >
+                              {formatIDR(s.totalValue)}
+                            </text>
+                          </g>
+                        )}
+
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r={16}
+                          fill="transparent"
+                          className="cursor-pointer"
+                          onClick={() => setSelectedSnapshotId(s.id)}
+                        />
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            );
+          })()
         )}
       </section>
 
