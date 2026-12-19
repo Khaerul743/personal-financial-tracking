@@ -1,0 +1,684 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Landmark,
+  Layers,
+  Plus,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  X,
+} from "lucide-react";
+import { formatIDR } from "@/lib/cycle";
+
+export type AssetCategoryKey =
+  | "CASH_SAVING"
+  | "EMERGENCY_FUND"
+  | "INVESTMENT"
+  | "OTHER";
+
+const CATEGORY_META: Record<
+  AssetCategoryKey,
+  { label: string; barClass: string; badgeClass: string }
+> = {
+  CASH_SAVING: {
+    label: "Kas & Tabungan",
+    barClass: "bg-sky-500",
+    badgeClass: "bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300",
+  },
+  EMERGENCY_FUND: {
+    label: "Dana Darurat",
+    barClass: "bg-emerald-500",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
+  },
+  INVESTMENT: {
+    label: "Investasi",
+    barClass: "bg-violet-500",
+    badgeClass:
+      "bg-violet-50 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300",
+  },
+  OTHER: {
+    label: "Lainnya",
+    barClass: "bg-amber-500",
+    badgeClass:
+      "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+  },
+};
+
+export interface AssetRow {
+  id: string;
+  name: string;
+  category: AssetCategoryKey;
+  isActive: boolean;
+}
+
+export interface SnapshotItemRow {
+  id: string;
+  assetId: string;
+  value: number;
+  asset: { id: string; name: string; category: AssetCategoryKey };
+}
+
+export interface AssetSnapshotRow {
+  id: string;
+  monthKey: string;
+  note: string | null;
+  totalValue: number;
+  items: SnapshotItemRow[];
+}
+
+interface AssetsClientProps {
+  initialAssets: AssetRow[];
+  initialSnapshots: AssetSnapshotRow[];
+  currentMonthKey: string;
+  appBalanceRef: number;
+  appAllocatedRef: number;
+}
+
+function formatMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  if (!y || !m) return monthKey;
+  return new Intl.DateTimeFormat("id-ID", {
+    month: "short",
+    year: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y, m - 1, 1)));
+}
+
+function formatCompactIDR(value: number): string {
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}jt`;
+  }
+  if (value >= 1_000) {
+    return `${Math.round(value / 1_000)}rb`;
+  }
+  return String(value);
+}
+
+export function AssetsClient({
+  initialAssets,
+  initialSnapshots,
+  currentMonthKey,
+  appBalanceRef,
+  appAllocatedRef,
+}: AssetsClientProps) {
+  const router = useRouter();
+  const [assets, setAssets] = useState<AssetRow[]>(initialAssets);
+  const [snapshots, setSnapshots] =
+    useState<AssetSnapshotRow[]>(initialSnapshots);
+
+  // New Asset state
+  const [newAssetName, setNewAssetName] = useState("");
+  const [newAssetCat, setNewAssetCat] =
+    useState<AssetCategoryKey>("INVESTMENT");
+
+  // Snapshot Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [monthKey, setMonthKey] = useState(currentMonthKey);
+  const [snapshotNote, setSnapshotNote] = useState("");
+  const [itemValues, setItemValues] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const activeAssets = useMemo(
+    () => assets.filter((a) => a.isActive),
+    [assets],
+  );
+
+  const latestSnapshot =
+    snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
+  const prevSnapshot =
+    snapshots.length > 1 ? snapshots[snapshots.length - 2] : null;
+
+  const totalAssets = latestSnapshot?.totalValue ?? 0;
+  const growthDelta =
+    latestSnapshot && prevSnapshot
+      ? latestSnapshot.totalValue - prevSnapshot.totalValue
+      : null;
+  const growthPct =
+    latestSnapshot && prevSnapshot && prevSnapshot.totalValue > 0
+      ? Math.round(
+          ((latestSnapshot.totalValue - prevSnapshot.totalValue) /
+            prevSnapshot.totalValue) *
+            100,
+        )
+      : null;
+
+  const composition = useMemo(() => {
+    const map = new Map<AssetCategoryKey, number>();
+    if (latestSnapshot) {
+      for (const item of latestSnapshot.items) {
+        map.set(
+          item.asset.category,
+          (map.get(item.asset.category) ?? 0) + item.value,
+        );
+      }
+    }
+    return (Object.keys(CATEGORY_META) as AssetCategoryKey[])
+      .map((cat) => ({
+        category: cat,
+        label: CATEGORY_META[cat].label,
+        barClass: CATEGORY_META[cat].barClass,
+        amount: map.get(cat) ?? 0,
+      }))
+      .filter((c) => c.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+  }, [latestSnapshot]);
+
+  const maxSnapshotVal = Math.max(
+    1,
+    ...snapshots.map((s) => s.totalValue),
+  );
+
+  function openSnapshotModal(targetMonth = currentMonthKey) {
+    setError(null);
+    setMonthKey(targetMonth);
+
+    const existingForMonth = snapshots.find((s) => s.monthKey === targetMonth);
+    const seedSource = existingForMonth ?? latestSnapshot;
+
+    const initialMap: Record<string, string> = {};
+    for (const a of activeAssets) {
+      const found = seedSource?.items.find((i) => i.assetId === a.id);
+      initialMap[a.id] = found ? String(found.value) : "0";
+    }
+    setItemValues(initialMap);
+    setSnapshotNote(existingForMonth?.note ?? "");
+    setModalOpen(true);
+  }
+
+  function handleMonthChange(nextMonth: string) {
+    setMonthKey(nextMonth);
+    const existingForMonth = snapshots.find((s) => s.monthKey === nextMonth);
+    if (existingForMonth) {
+      const map: Record<string, string> = {};
+      for (const a of activeAssets) {
+        const found = existingForMonth.items.find((i) => i.assetId === a.id);
+        map[a.id] = found ? String(found.value) : "0";
+      }
+      setItemValues(map);
+      setSnapshotNote(existingForMonth.note ?? "");
+    }
+  }
+
+  async function handleAddAsset(e: React.FormEvent) {
+    e.preventDefault();
+    const name = newAssetName.trim();
+    if (!name) return;
+
+    const res = await fetch("/api/assets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, category: newAssetCat }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { asset: AssetRow };
+      setAssets((prev) => [...prev, data.asset]);
+      setNewAssetName("");
+      router.refresh();
+    }
+  }
+
+  async function handleDeleteAsset(id: string) {
+    if (!confirm("Hapus pos aset ini? Data di snapshot lama juga akan terhapus.")) {
+      return;
+    }
+    const res = await fetch(`/api/assets/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setAssets((prev) => prev.filter((a) => a.id !== id));
+      router.refresh();
+    }
+  }
+
+  async function handleSaveSnapshot(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const items = activeAssets.map((a) => ({
+      assetId: a.id,
+      value: Number((itemValues[a.id] ?? "0").replace(/\D/g, "")) || 0,
+    }));
+
+    if (items.length === 0) {
+      setError("Tambahkan minimal satu pos aset terlebih dahulu.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch("/api/assets/snapshots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          monthKey,
+          note: snapshotNote.trim() || null,
+          items,
+        }),
+      });
+      const data = (await res.json()) as {
+        snapshot?: AssetSnapshotRow;
+        error?: string;
+      };
+      if (!res.ok || !data.snapshot) {
+        setError(data.error ?? "Gagal menyimpan snapshot.");
+        return;
+      }
+
+      const saved = data.snapshot;
+      setSnapshots((prev) => {
+        const filtered = prev.filter((s) => s.monthKey !== saved.monthKey);
+        return [...filtered, saved].sort((a, b) =>
+          a.monthKey.localeCompare(b.monthKey),
+        );
+      });
+      setModalOpen(false);
+      router.refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteSnapshot(id: string) {
+    if (!confirm("Hapus catatan snapshot bulan ini?")) return;
+    const res = await fetch(`/api/assets/snapshots/${id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setSnapshots((prev) => prev.filter((s) => s.id !== id));
+      router.refresh();
+    }
+  }
+
+  const modalTotalPreview = activeAssets.reduce(
+    (sum, a) =>
+      sum + (Number((itemValues[a.id] ?? "0").replace(/\D/g, "")) || 0),
+    0,
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+            Perkembangan Aset Finansial
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Pantau pertumbuhan total aset dari tabungan, dana darurat, dan investasi tiap bulan.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={activeAssets.length === 0}
+          onClick={() => openSnapshotModal(currentMonthKey)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4" />
+          Catat Snapshot Bulan Ini
+        </button>
+      </div>
+
+      {/* Total Asset Hero Card */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-600 p-5 text-white shadow-xs dark:border-emerald-800">
+          <div className="flex items-center justify-between text-xs font-medium text-emerald-100">
+            <span>
+              Total Aset{" "}
+              {latestSnapshot
+                ? `(${formatMonthLabel(latestSnapshot.monthKey)})`
+                : ""}
+            </span>
+            <Landmark className="h-4 w-4" />
+          </div>
+          <div className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            {formatIDR(totalAssets)}
+          </div>
+          {growthDelta !== null ? (
+            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-emerald-50">
+              {growthDelta >= 0 ? (
+                <TrendingUp className="h-3.5 w-3.5" />
+              ) : (
+                <TrendingDown className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {growthDelta >= 0 ? "+" : ""}
+                {formatIDR(growthDelta)}
+                {growthPct !== null
+                  ? ` (${growthPct >= 0 ? "+" : ""}${growthPct}%)`
+                  : ""}{" "}
+                vs bulan sebelumnya
+              </span>
+            </div>
+          ) : (
+            <div className="mt-1.5 text-xs text-emerald-100">
+              Catat minimal 2 bulan snapshot untuk melihat pertumbuhan.
+            </div>
+          )}
+        </div>
+
+        {/* Asset Composition */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center gap-2">
+            <Layers className="h-4 w-4 text-slate-500" />
+            <h2 className="text-sm font-semibold">Komposisi Aset Terbaru</h2>
+          </div>
+          {composition.length === 0 ? (
+            <p className="py-4 text-center text-xs text-slate-400">
+              Belum ada snapshot aset tercatat.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {composition.map((c) => {
+                const pct =
+                  totalAssets > 0 ? Math.round((c.amount / totalAssets) * 100) : 0;
+                return (
+                  <div key={c.category} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        {c.label}
+                      </span>
+                      <span className="font-semibold">
+                        {formatIDR(c.amount)}{" "}
+                        <span className="text-slate-400">· {pct}%</span>
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div
+                        className={`h-full rounded-full ${c.barClass}`}
+                        style={{ width: `${Math.max(pct, 4)}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Monthly Growth Chart */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="mb-4 text-sm font-semibold">
+          Grafik Pertumbuhan Total Aset
+        </h2>
+        {snapshots.length === 0 ? (
+          <p className="py-8 text-center text-xs text-slate-400">
+            Tambahkan pos aset di bawah, lalu klik &ldquo;Catat Snapshot Bulan Ini&rdquo;.
+          </p>
+        ) : (
+          <div className="flex items-end gap-3 overflow-x-auto pb-2 pt-4">
+            {snapshots.slice(-12).map((s) => {
+              const hPct = Math.round((s.totalValue / maxSnapshotVal) * 100);
+              return (
+                <div
+                  key={s.id}
+                  className="flex min-w-[54px] flex-1 flex-col items-center gap-1.5"
+                  title={`${formatMonthLabel(s.monthKey)}: ${formatIDR(s.totalValue)}`}
+                >
+                  <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                    {formatCompactIDR(s.totalValue)}
+                  </span>
+                  <div className="flex h-32 w-7 items-end rounded-lg bg-slate-100 dark:bg-slate-800 sm:w-9">
+                    <div
+                      className="w-full rounded-lg bg-emerald-500 transition-all"
+                      style={{ height: `${Math.max(hPct, 6)}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {formatMonthLabel(s.monthKey)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Manage Asset List */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="mb-1 text-sm font-semibold">Daftar Pos Aset</h2>
+        <p className="mb-4 text-xs text-slate-500 dark:text-slate-400">
+          Daftarkan semua pos asetmu di sini (misal: Bibit Reksa Dana, Dana Darurat SeaBank, Tabungan BCA, Emas).
+        </p>
+
+        <form
+          onSubmit={handleAddAsset}
+          className="mb-4 flex flex-col gap-2 sm:flex-row"
+        >
+          <input
+            type="text"
+            value={newAssetName}
+            onChange={(e) => setNewAssetName(e.target.value)}
+            placeholder="Nama aset (contoh: Bibit Reksa Dana)..."
+            className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
+          />
+          <select
+            value={newAssetCat}
+            onChange={(e) =>
+              setNewAssetCat(e.target.value as AssetCategoryKey)
+            }
+            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="CASH_SAVING">Kas & Tabungan</option>
+            <option value="EMERGENCY_FUND">Dana Darurat</option>
+            <option value="INVESTMENT">Investasi</option>
+            <option value="OTHER">Lainnya</option>
+          </select>
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 dark:bg-slate-700"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Aset
+          </button>
+        </form>
+
+        {assets.length === 0 ? (
+          <p className="py-4 text-center text-xs text-slate-400">
+            Belum ada pos aset yang didaftarkan.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+            {assets.map((a) => {
+              const meta = CATEGORY_META[a.category];
+              return (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{a.name}</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}
+                    >
+                      {meta.label}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAsset(a.id)}
+                    aria-label={`Hapus aset ${a.name}`}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Snapshot History */}
+      {snapshots.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="mb-4 text-sm font-semibold">Riwayat Snapshot Bulanan</h2>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {[...snapshots].reverse().map((s) => (
+              <div key={s.id} className="py-3 first:pt-0 last:pb-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold">
+                      {formatMonthLabel(s.monthKey)}
+                      {s.note && (
+                        <span className="ml-2 text-xs font-normal text-slate-400">
+                          · {s.note}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {s.items.map((i) => (
+                        <span key={i.id}>
+                          {i.asset.name}: {formatIDR(i.value)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                      {formatIDR(s.totalValue)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openSnapshotModal(s.monthKey)}
+                      className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSnapshot(s.id)}
+                      aria-label={`Hapus snapshot ${s.monthKey}`}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Snapshot Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4">
+          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-lg sm:rounded-2xl dark:bg-slate-900">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold">
+                Catat Snapshot Aset Bulanan
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-4 rounded-xl bg-slate-100 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              Referensi aplikasi saat ini: Saldo Gabungan{" "}
+              <strong>{formatIDR(appBalanceRef)}</strong> · Tabungan Teralokasi{" "}
+              <strong>{formatIDR(appAllocatedRef)}</strong>
+            </div>
+
+            <form onSubmit={handleSaveSnapshot} className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Bulan Snapshot
+                  </label>
+                  <input
+                    type="month"
+                    required
+                    value={monthKey}
+                    onChange={(e) => handleMonthChange(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Catatan (opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={snapshotNote}
+                    onChange={(e) => setSnapshotNote(e.target.value)}
+                    placeholder="Misal: Akhir bulan gajian"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {activeAssets.map((a) => (
+                  <div
+                    key={a.id}
+                    className="flex flex-col gap-1 rounded-xl border border-slate-100 bg-slate-50/60 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-800/40"
+                  >
+                    <div>
+                      <div className="text-sm font-medium">{a.name}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {CATEGORY_META[a.category].label}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={itemValues[a.id] ?? "0"}
+                      onChange={(e) =>
+                        setItemValues((prev) => ({
+                          ...prev,
+                          [a.id]: e.target.value.replace(/\D/g, ""),
+                        }))
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-right text-sm font-semibold outline-none focus:border-emerald-500 sm:w-44 dark:border-slate-700 dark:bg-slate-900"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3 text-sm dark:bg-emerald-950/40">
+                <span className="font-medium text-emerald-900 dark:text-emerald-200">
+                  Total Aset Bulan Ini
+                </span>
+                <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                  {formatIDR(modalTotalPreview)}
+                </span>
+              </div>
+
+              {error && (
+                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                  {error}
+                </p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {saving ? "Menyimpan..." : "Simpan Snapshot"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

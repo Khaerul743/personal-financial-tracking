@@ -11,6 +11,13 @@ enum TransactionType {
   EXPENSE
 }
 
+enum AssetCategory {
+  CASH_SAVING
+  EMERGENCY_FUND
+  INVESTMENT
+  OTHER
+}
+
 model AppSettings {
   id                 Int      @id @default(1)
   pinHash            String?
@@ -74,6 +81,41 @@ model SavingAllocation {
 
   @@index([savingGoalId])
   @@index([date])
+}
+
+model Asset {
+  id            String              @id @default(cuid())
+  name          String
+  category      AssetCategory       @default(CASH_SAVING)
+  isActive      Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  snapshotItems AssetSnapshotItem[]
+}
+
+model AssetSnapshot {
+  id         String              @id @default(cuid())
+  monthKey   String              @unique // Format: YYYY-MM
+  recordedAt DateTime            @default(now())
+  note       String?
+  totalValue Int
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+  items      AssetSnapshotItem[]
+
+  @@index([monthKey])
+}
+
+model AssetSnapshotItem {
+  id         String        @id @default(cuid())
+  snapshotId String
+  snapshot   AssetSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  assetId    String
+  asset      Asset         @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  value      Int
+
+  @@unique([snapshotId, assetId])
 }
 
 model CategoryItem {

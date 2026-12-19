@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   FolderKanban,
+  Landmark,
   LayoutDashboard,
   Lock,
   PiggyBank,
@@ -17,6 +18,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/transactions", label: "Transaksi", icon: ArrowLeftRight },
   { href: "/budget", label: "Budget", icon: PiggyBank },
+  { href: "/assets", label: "Aset", icon: Landmark },
   { href: "/analytics", label: "Analitik", icon: BarChart3 },
   { href: "/categories", label: "Kategori", icon: FolderKanban },
   { href: "/settings", label: "Pengaturan", icon: Settings },
@@ -100,6 +102,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="text-sm font-semibold">Personal Finance</span>
         </div>
         <div className="flex items-center gap-1">
+          <Link
+            href="/categories"
+            aria-label="Kategori"
+            className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${
+              pathname.startsWith("/categories")
+                ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400"
+                : "text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            }`}
+          >
+            <FolderKanban className="h-4 w-4" />
+          </Link>
           <Link
             href="/settings"
             aria-label="Pengaturan"
