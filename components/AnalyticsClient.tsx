@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
   CreditCard,
   Info,
+  LineChart,
   MapPin,
   ShoppingBag,
   Tag,
@@ -14,6 +16,16 @@ import {
 } from "lucide-react";
 import type { AnalyticsPayload, RankedMetric } from "@/lib/analytics";
 import { formatIDR } from "@/lib/cycle";
+
+function formatCompactIDR(value: number): string {
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}jt`;
+  }
+  if (value >= 1_000) {
+    return `${Math.round(value / 1_000)}rb`;
+  }
+  return String(value);
+}
 
 function RankedBarList({
   title,
@@ -32,6 +44,7 @@ function RankedBarList({
   emptyText: string;
   sortBy?: "amount" | "count";
 }) {
+  const [selectedName, setSelectedName] = useState<string | null>(null);
   const maxVal =
     items.length > 0
       ? Math.max(...items.map((i) => (sortBy === "count" ? i.count : i.amount)))
@@ -39,27 +52,60 @@ function RankedBarList({
   const total =
     totalRef ?? items.reduce((sum, item) => sum + item.amount, 0);
 
+  const selectedItem = items.find((i) => i.name === selectedName) ?? null;
+
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-4 flex items-center gap-2">
-        <Icon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-        <h2 className="text-sm font-semibold">{title}</h2>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Icon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+          <h2 className="text-sm font-semibold">{title}</h2>
+        </div>
+        {items.length > 0 && (
+          <span className="text-[11px] text-slate-400">Ketuk item untuk detail</span>
+        )}
       </div>
+
+      {selectedItem && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100 px-3 py-2 text-xs dark:bg-slate-800">
+          <span className="font-semibold text-slate-900 dark:text-slate-100">
+            {selectedItem.name}
+          </span>
+          <span className="text-slate-600 dark:text-slate-300">
+            <strong>{formatIDR(selectedItem.amount)}</strong> · {selectedItem.count}x transaksi
+            {total > 0
+              ? ` · ${Math.round((selectedItem.amount / total) * 100)}%`
+              : ""}
+          </span>
+        </div>
+      )}
 
       {items.length === 0 ? (
         <p className="py-6 text-center text-xs text-slate-400">{emptyText}</p>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {items.map((item, idx) => {
             const val = sortBy === "count" ? item.count : item.amount;
             const widthPct = maxVal > 0 ? Math.round((val / maxVal) * 100) : 0;
             const sharePct =
               total > 0 ? Math.round((item.amount / total) * 100) : 0;
+            const isSelected = selectedName === item.name;
 
             return (
-              <div key={item.name} className="group space-y-1">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate font-medium text-slate-700 transition-colors group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white">
+              <button
+                key={item.name}
+                type="button"
+                onClick={() =>
+                  setSelectedName(isSelected ? null : item.name)
+                }
+                className={`group block w-full rounded-xl p-1.5 text-left transition ${
+                  isSelected
+                    ? "bg-slate-100/90 ring-1 ring-slate-300 dark:bg-slate-800/80 dark:ring-slate-700"
+                    : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                }`}
+              >
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">
                     {item.name}{" "}
                     <span className="text-slate-400">({item.count}x)</span>
                   </span>
@@ -80,7 +126,7 @@ function RankedBarList({
                     }}
                   />
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -90,11 +136,73 @@ function RankedBarList({
 }
 
 export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
+  const [selectedCycleIdx, setSelectedCycleIdx] = useState<number>(
+    Math.max(0, data.cycleTrends.length - 1),
+  );
+  const [lineMode, setLineMode] = useState<"daily" | "cumulative">("daily");
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(() => {
+    const lastActive = [...data.dailyComparison]
+      .reverse()
+      .find((d) => d.currentAmount > 0);
+    return lastActive ? lastActive.dayIndex : data.dailyComparison[0]?.dayIndex ?? null;
+  });
+
   const maxCycleVal = Math.max(
     1,
     ...data.cycleTrends.flatMap((c) => [c.income, c.expense]),
   );
-  const maxDailyVal = Math.max(1, ...data.dailyTrends.map((d) => d.amount));
+
+  const selectedCycle = data.cycleTrends[selectedCycleIdx] ?? null;
+
+  // SVG Line Chart geometry
+  const W = 640;
+  const H = 210;
+  const PAD_L = 44;
+  const PAD_R = 16;
+  const PAD_T = 16;
+  const PAD_B = 28;
+  const plotW = W - PAD_L - PAD_R;
+  const plotH = H - PAD_T - PAD_B;
+
+  const points = data.dailyComparison;
+  const maxLineVal = Math.max(
+    1,
+    ...points.flatMap((p) =>
+      lineMode === "daily"
+        ? [p.currentAmount, p.previousAmount]
+        : [p.currentCumulative, p.previousCumulative],
+    ),
+  );
+
+  const getX = (idx: number) =>
+    points.length <= 1
+      ? PAD_L + plotW / 2
+      : PAD_L + (idx / (points.length - 1)) * plotW;
+
+  const getY = (val: number) =>
+    PAD_T + plotH - (val / maxLineVal) * plotH;
+
+  const currentPath = points
+    .map((p, i) => {
+      const val = lineMode === "daily" ? p.currentAmount : p.currentCumulative;
+      return `${i === 0 ? "M" : "L"}${getX(i).toFixed(1)},${getY(val).toFixed(1)}`;
+    })
+    .join(" ");
+
+  const prevPath = points
+    .map((p, i) => {
+      const val = lineMode === "daily" ? p.previousAmount : p.previousCumulative;
+      return `${i === 0 ? "M" : "L"}${getX(i).toFixed(1)},${getY(val).toFixed(1)}`;
+    })
+    .join(" ");
+
+  const areaPath =
+    points.length > 0
+      ? `${currentPath} L${getX(points.length - 1).toFixed(1)},${(PAD_T + plotH).toFixed(1)} L${getX(0).toFixed(1)},${(PAD_T + plotH).toFixed(1)} Z`
+      : "";
+
+  const selectedDay =
+    points.find((p) => p.dayIndex === selectedDayIdx) ?? points[0] ?? null;
 
   return (
     <div className="space-y-6">
@@ -198,14 +306,250 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
         </div>
       </section>
 
+      {/* Dual Line Chart: Daily Spend Trend vs Previous Cycle */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <LineChart className="h-4 w-4 text-rose-500" />
+            <div>
+              <h2 className="text-sm font-semibold">
+                Tren Pengeluaran Harian vs Siklus Lalu
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                Ketuk titik pada grafik untuk melihat nominal harian
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-xs dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setLineMode("daily")}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  lineMode === "daily"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100"
+                    : "text-slate-500"
+                }`}
+              >
+                Harian
+              </button>
+              <button
+                type="button"
+                onClick={() => setLineMode("cumulative")}
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  lineMode === "cumulative"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100"
+                    : "text-slate-500"
+                }`}
+              >
+                Kumulatif
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-2 flex items-center gap-4 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+            Siklus Ini
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-4 border-t-2 border-dashed border-slate-400" />
+            Siklus Sebelumnya
+          </span>
+        </div>
+
+        <div className="w-full overflow-x-auto">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="h-52 w-full min-w-[460px] select-none"
+            role="img"
+            aria-label="Grafik garis perbandingan pengeluaran harian siklus ini vs siklus lalu"
+          >
+            <defs>
+              <linearGradient id="roseArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.24" />
+                <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
+
+            {/* Horizontal Gridlines */}
+            {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+              const y = PAD_T + plotH * (1 - t);
+              const val = Math.round(maxLineVal * t);
+              return (
+                <g key={t}>
+                  <line
+                    x1={PAD_L}
+                    x2={W - PAD_R}
+                    y1={y}
+                    y2={y}
+                    stroke="currentColor"
+                    className="text-slate-200 dark:text-slate-800"
+                    strokeDasharray="3 3"
+                  />
+                  <text
+                    x={PAD_L - 6}
+                    y={y + 3}
+                    textAnchor="end"
+                    className="fill-slate-400 text-[10px]"
+                  >
+                    {formatCompactIDR(val)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Area fill under active cycle */}
+            {areaPath && <path d={areaPath} fill="url(#roseArea)" />}
+
+            {/* Previous cycle dashed line */}
+            {prevPath && (
+              <path
+                d={prevPath}
+                fill="none"
+                stroke="#94a3b8"
+                strokeWidth="2"
+                strokeDasharray="5 5"
+              />
+            )}
+
+            {/* Active cycle line */}
+            {currentPath && (
+              <path
+                key={lineMode}
+                d={currentPath}
+                fill="none"
+                stroke="#f43f5e"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="animate-line-draw"
+              />
+            )}
+
+            {/* X-axis labels & interactive points */}
+            {points.map((p, i) => {
+              const x = getX(i);
+              const currVal =
+                lineMode === "daily" ? p.currentAmount : p.currentCumulative;
+              const prevVal =
+                lineMode === "daily" ? p.previousAmount : p.previousCumulative;
+              const yCurr = getY(currVal);
+              const yPrev = getY(prevVal);
+              const isSelected = selectedDay?.dayIndex === p.dayIndex;
+              const showTick =
+                p.dayIndex === 1 ||
+                p.dayIndex % 5 === 0 ||
+                p.dayIndex === points.length;
+
+              return (
+                <g key={p.dayIndex}>
+                  {showTick && (
+                    <text
+                      x={x}
+                      y={H - 6}
+                      textAnchor="middle"
+                      className="fill-slate-400 text-[10px]"
+                    >
+                      H{p.dayIndex}
+                    </text>
+                  )}
+
+                  {isSelected && (
+                    <line
+                      x1={x}
+                      x2={x}
+                      y1={PAD_T}
+                      y2={PAD_T + plotH}
+                      stroke="#f43f5e"
+                      strokeOpacity="0.35"
+                      strokeWidth="1.5"
+                    />
+                  )}
+
+                  <circle
+                    cx={x}
+                    cy={yPrev}
+                    r={isSelected ? 4 : 2}
+                    fill="#94a3b8"
+                    opacity={isSelected ? 1 : 0.6}
+                  />
+                  <circle
+                    cx={x}
+                    cy={yCurr}
+                    r={isSelected ? 5 : 2.5}
+                    fill="#f43f5e"
+                    stroke="#ffffff"
+                    strokeWidth={isSelected ? 2 : 0}
+                  />
+                  {/* Large invisible tap target for mobile */}
+                  <circle
+                    cx={x}
+                    cy={yCurr}
+                    r={14}
+                    fill="transparent"
+                    className="cursor-pointer"
+                    onClick={() => setSelectedDayIdx(p.dayIndex)}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {selectedDay && (
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-slate-100 p-3 text-xs sm:grid-cols-3 dark:bg-slate-800">
+            <div>
+              <span className="text-slate-500 dark:text-slate-400">
+                Hari ke-{selectedDay.dayIndex}
+              </span>
+              <div className="font-semibold">
+                {selectedDay.currentDateLabel} vs {selectedDay.previousDateLabel}
+              </div>
+            </div>
+            <div>
+              <span className="text-slate-500 dark:text-slate-400">
+                Siklus Ini ({lineMode === "daily" ? "Harian" : "Kumulatif"})
+              </span>
+              <div className="font-bold text-rose-600 dark:text-rose-400">
+                {formatIDR(
+                  lineMode === "daily"
+                    ? selectedDay.currentAmount
+                    : selectedDay.currentCumulative,
+                )}
+              </div>
+            </div>
+            <div>
+              <span className="text-slate-500 dark:text-slate-400">
+                Siklus Sebelumnya
+              </span>
+              <div className="font-bold text-slate-700 dark:text-slate-200">
+                {formatIDR(
+                  lineMode === "daily"
+                    ? selectedDay.previousAmount
+                    : selectedDay.previousCumulative,
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* 6-Cycle Comparison Chart */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-slate-500" />
-            <h2 className="text-sm font-semibold">
-              Perbandingan 6 Siklus Terakhir
-            </h2>
+            <div>
+              <h2 className="text-sm font-semibold">
+                Perbandingan 6 Siklus Terakhir
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                Ketuk batang siklus untuk melihat detail nominal
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1">
@@ -219,15 +563,35 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
           </div>
         </div>
 
+        {selectedCycle && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100 px-3.5 py-2.5 text-xs dark:bg-slate-800">
+            <span className="font-semibold">{selectedCycle.label}</span>
+            <div className="flex flex-wrap gap-3">
+              <span className="text-emerald-600 dark:text-emerald-400">
+                Masuk: <strong>{formatIDR(selectedCycle.income)}</strong>
+              </span>
+              <span className="text-rose-600 dark:text-rose-400">
+                Keluar: <strong>{formatIDR(selectedCycle.expense)}</strong>
+              </span>
+            </div>
+          </div>
+        )}
+
         <div className="grid h-44 grid-cols-6 items-end gap-2 pt-4 sm:gap-4">
           {data.cycleTrends.map((c, idx) => {
             const incH = Math.round((c.income / maxCycleVal) * 100);
             const expH = Math.round((c.expense / maxCycleVal) * 100);
+            const isSelected = selectedCycleIdx === idx;
             return (
-              <div
+              <button
                 key={c.label}
-                className="group flex h-full flex-col items-center justify-end gap-1.5"
-                title={`${c.label}\nMasuk: ${formatIDR(c.income)}\nKeluar: ${formatIDR(c.expense)}`}
+                type="button"
+                onClick={() => setSelectedCycleIdx(idx)}
+                className={`group flex h-full flex-col items-center justify-end gap-1.5 rounded-xl p-1 transition ${
+                  isSelected
+                    ? "bg-slate-100/90 ring-1 ring-slate-300 dark:bg-slate-800/70 dark:ring-slate-700"
+                    : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                }`}
               >
                 <div className="flex h-full w-full items-end justify-center gap-1">
                   <div
@@ -248,51 +612,10 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
                 <span className="text-[11px] font-medium text-slate-500 transition-colors group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-slate-100">
                   {c.shortLabel}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>
-      </section>
-
-      {/* Daily Spend Trend */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="mb-4 text-sm font-semibold">
-          Tren Pengeluaran Harian (Siklus Ini)
-        </h2>
-        {data.dailyTrends.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-400">
-            Belum ada pengeluaran pada siklus ini.
-          </p>
-        ) : (
-          <div className="flex gap-2 overflow-x-auto pb-2">
-            {data.dailyTrends.map((d, idx) => {
-              const hPct = Math.round((d.amount / maxDailyVal) * 100);
-              return (
-                <div
-                  key={d.dayLabel}
-                  className="group flex min-w-[44px] flex-col items-center gap-1"
-                  title={`${d.dayLabel}: ${formatIDR(d.amount)}`}
-                >
-                  <span className="text-[10px] font-medium text-slate-400 transition-colors group-hover:text-slate-700 dark:group-hover:text-slate-200">
-                    {Math.round(d.amount / 1000)}rb
-                  </span>
-                  <div className="flex h-24 w-5 items-end rounded-md bg-slate-100 dark:bg-slate-800">
-                    <div
-                      className="animate-bar-y w-full rounded-md bg-rose-500 transition-opacity group-hover:opacity-85"
-                      style={{
-                        height: `${Math.max(hPct, 6)}%`,
-                        animationDelay: `${Math.min(idx * 30, 450)}ms`,
-                      }}
-                    />
-                  </div>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                    {d.dayLabel}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </section>
 
       {/* Detailed Breakdowns */}
@@ -334,4 +657,3 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
     </div>
   );
 }
-

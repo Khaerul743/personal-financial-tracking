@@ -9,9 +9,14 @@ export interface CycleTrendPoint {
   expense: number;
 }
 
-export interface DailySpendPoint {
-  dayLabel: string;
-  amount: number;
+export interface DailyComparisonPoint {
+  dayIndex: number;
+  currentDateLabel: string;
+  previousDateLabel: string;
+  currentAmount: number;
+  previousAmount: number;
+  currentCumulative: number;
+  previousCumulative: number;
 }
 
 export interface RankedMetric {
@@ -36,7 +41,7 @@ export interface AnalyticsPayload {
   currentIncome: number;
   avgDailyExpense: number;
   cycleTrends: CycleTrendPoint[];
-  dailyTrends: DailySpendPoint[];
+  dailyComparison: DailyComparisonPoint[];
   topCategories: RankedMetric[];
   topItemsBySpend: RankedMetric[];
   topItemsByFreq: RankedMetric[];
@@ -105,6 +110,9 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
   const activeTxs = transactions.filter(
     (tx) => tx.date >= activeCycle.start && tx.date < activeCycle.end,
   );
+  const prevTxs = transactions.filter(
+    (tx) => tx.date >= prevCycle.start && tx.date < prevCycle.end,
+  );
   const prevExpense = cycleTrends[cycleTrends.length - 2]?.expense ?? 0;
   const currentExpense = cycleTrends[cycleTrends.length - 1]?.expense ?? 0;
   const currentIncome = cycleTrends[cycleTrends.length - 1]?.income ?? 0;
@@ -114,13 +122,33 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
       ? Math.round(((currentExpense - prevExpense) / prevExpense) * 100)
       : null;
 
-  // Daily trends in active cycle
-  const dailyMap = new Map<string, number>();
   const dayFmt = new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
     month: "short",
     timeZone: "Asia/Jakarta",
   });
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const activeTotalDays = Math.max(
+    1,
+    Math.round((activeCycle.end.getTime() - activeCycle.start.getTime()) / DAY_MS),
+  );
+  const prevTotalDays = Math.max(
+    1,
+    Math.round((prevCycle.end.getTime() - prevCycle.start.getTime()) / DAY_MS),
+  );
+  const totalCompareDays = Math.max(activeTotalDays, prevTotalDays);
+
+  const currentDayMap = new Map<number, number>();
+  const prevDayMap = new Map<number, number>();
+
+  for (const tx of prevTxs) {
+    if (tx.type !== TransactionType.EXPENSE) continue;
+    const idx = Math.floor((tx.date.getTime() - prevCycle.start.getTime()) / DAY_MS) + 1;
+    if (idx >= 1 && idx <= totalCompareDays) {
+      prevDayMap.set(idx, (prevDayMap.get(idx) ?? 0) + tx.amount);
+    }
+  }
 
   const catMap = new Map<string, RankedMetric>();
   const itemMap = new Map<string, RankedMetric>();
@@ -133,8 +161,10 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
   for (const tx of activeTxs) {
     if (tx.type !== TransactionType.EXPENSE) continue;
 
-    const dayKey = dayFmt.format(tx.date);
-    dailyMap.set(dayKey, (dailyMap.get(dayKey) ?? 0) + tx.amount);
+    const idx = Math.floor((tx.date.getTime() - activeCycle.start.getTime()) / DAY_MS) + 1;
+    if (idx >= 1 && idx <= totalCompareDays) {
+      currentDayMap.set(idx, (currentDayMap.get(idx) ?? 0) + tx.amount);
+    }
 
     if (tx.amount <= 25000) {
       smallExpenseTotal += tx.amount;
@@ -181,9 +211,32 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     pmMap.set(pmName, pmCurr);
   }
 
-  const dailyTrends: DailySpendPoint[] = [...dailyMap.entries()].map(
-    ([dayLabel, amount]) => ({ dayLabel, amount }),
-  );
+  const dailyComparison: DailyComparisonPoint[] = [];
+  let currentRunning = 0;
+  let prevRunning = 0;
+  for (let dayIndex = 1; dayIndex <= totalCompareDays; dayIndex++) {
+    const currentAmount = currentDayMap.get(dayIndex) ?? 0;
+    const previousAmount = prevDayMap.get(dayIndex) ?? 0;
+    currentRunning += currentAmount;
+    prevRunning += previousAmount;
+
+    const currDate = new Date(
+      activeCycle.start.getTime() + (dayIndex - 1) * DAY_MS + 12 * 60 * 60 * 1000,
+    );
+    const prevDate = new Date(
+      prevCycle.start.getTime() + (dayIndex - 1) * DAY_MS + 12 * 60 * 60 * 1000,
+    );
+
+    dailyComparison.push({
+      dayIndex,
+      currentDateLabel: dayFmt.format(currDate),
+      previousDateLabel: dayFmt.format(prevDate),
+      currentAmount,
+      previousAmount,
+      currentCumulative: currentRunning,
+      previousCumulative: prevRunning,
+    });
+  }
 
   const daysElapsed = Math.max(
     1,
@@ -282,7 +335,7 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     currentIncome,
     avgDailyExpense,
     cycleTrends,
-    dailyTrends,
+    dailyComparison,
     topCategories,
     topItemsBySpend,
     topItemsByFreq,

@@ -122,6 +122,13 @@ export function AssetsClient({
   const [itemValues, setItemValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(
+    initialSnapshots.length > 0
+      ? initialSnapshots[initialSnapshots.length - 1].id
+      : null,
+  );
+  const [selectedCategory, setSelectedCategory] =
+    useState<AssetCategoryKey | null>(null);
 
   const activeAssets = useMemo(
     () => assets.filter((a) => a.isActive),
@@ -361,22 +368,52 @@ export function AssetsClient({
 
         {/* Asset Composition */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-3 flex items-center gap-2">
-            <Layers className="h-4 w-4 text-slate-500" />
-            <h2 className="text-sm font-semibold">Komposisi Aset Terbaru</h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-slate-500" />
+              <h2 className="text-sm font-semibold">Komposisi Aset Terbaru</h2>
+            </div>
+            {composition.length > 0 && (
+              <span className="text-[11px] text-slate-400">Ketuk untuk detail</span>
+            )}
           </div>
+          {selectedCategory && (() => {
+            const sel = composition.find((c) => c.category === selectedCategory);
+            if (!sel) return null;
+            const pct = totalAssets > 0 ? Math.round((sel.amount / totalAssets) * 100) : 0;
+            return (
+              <div className="mb-3 flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-xs dark:bg-slate-800">
+                <span className="font-semibold">{sel.label}</span>
+                <span>
+                  <strong>{formatIDR(sel.amount)}</strong> · {pct}%
+                </span>
+              </div>
+            );
+          })()}
           {composition.length === 0 ? (
             <p className="py-4 text-center text-xs text-slate-400">
               Belum ada snapshot aset tercatat.
             </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {composition.map((c, idx) => {
                 const pct =
                   totalAssets > 0 ? Math.round((c.amount / totalAssets) * 100) : 0;
+                const isSelected = selectedCategory === c.category;
                 return (
-                  <div key={c.category} className="group space-y-1">
-                    <div className="flex items-center justify-between text-xs">
+                  <button
+                    key={c.category}
+                    type="button"
+                    onClick={() =>
+                      setSelectedCategory(isSelected ? null : c.category)
+                    }
+                    className={`group block w-full rounded-xl p-1.5 text-left transition ${
+                      isSelected
+                        ? "bg-slate-100/90 ring-1 ring-slate-300 dark:bg-slate-800/80 dark:ring-slate-700"
+                        : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                    }`}
+                  >
+                    <div className="mb-1 flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-700 transition-colors group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white">
                         {c.label}
                       </span>
@@ -394,7 +431,7 @@ export function AssetsClient({
                         }}
                       />
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -404,9 +441,33 @@ export function AssetsClient({
 
       {/* Monthly Growth Chart */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="mb-4 text-sm font-semibold">
-          Grafik Pertumbuhan Total Aset
-        </h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">
+            Grafik Pertumbuhan Total Aset
+          </h2>
+          {snapshots.length > 0 && (
+            <span className="text-[11px] text-slate-400">
+              Ketuk batang untuk detail
+            </span>
+          )}
+        </div>
+        {(() => {
+          const sel =
+            snapshots.find((s) => s.id === selectedSnapshotId) ??
+            latestSnapshot;
+          if (!sel) return null;
+          return (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100 px-3.5 py-2 text-xs dark:bg-slate-800">
+              <span className="font-semibold">
+                {formatMonthLabel(sel.monthKey)}
+                {sel.note ? ` · ${sel.note}` : ""}
+              </span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                {formatIDR(sel.totalValue)}
+              </span>
+            </div>
+          );
+        })()}
         {snapshots.length === 0 ? (
           <p className="py-8 text-center text-xs text-slate-400">
             Tambahkan pos aset di bawah, lalu klik &ldquo;Catat Snapshot Bulan Ini&rdquo;.
@@ -415,11 +476,18 @@ export function AssetsClient({
           <div className="flex items-end gap-3 overflow-x-auto pb-2 pt-4">
             {snapshots.slice(-12).map((s, idx) => {
               const hPct = Math.round((s.totalValue / maxSnapshotVal) * 100);
+              const isSelected =
+                (selectedSnapshotId ?? latestSnapshot?.id) === s.id;
               return (
-                <div
+                <button
                   key={s.id}
-                  className="group flex min-w-[54px] flex-1 flex-col items-center gap-1.5"
-                  title={`${formatMonthLabel(s.monthKey)}: ${formatIDR(s.totalValue)}`}
+                  type="button"
+                  onClick={() => setSelectedSnapshotId(s.id)}
+                  className={`group flex min-w-[54px] flex-1 flex-col items-center gap-1.5 rounded-xl p-1.5 transition ${
+                    isSelected
+                      ? "bg-emerald-50/80 ring-1 ring-emerald-300 dark:bg-emerald-950/40 dark:ring-emerald-800"
+                      : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                  }`}
                 >
                   <span className="text-[10px] font-semibold text-slate-600 transition-colors group-hover:text-emerald-600 dark:text-slate-300 dark:group-hover:text-emerald-400">
                     {formatCompactIDR(s.totalValue)}
@@ -436,7 +504,7 @@ export function AssetsClient({
                   <span className="text-[11px] font-medium text-slate-500 transition-colors group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-slate-100">
                     {formatMonthLabel(s.monthKey)}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>

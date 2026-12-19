@@ -67,27 +67,57 @@ function BreakdownCard({
   emptyText: string;
   barColorClass: string;
 }) {
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const total = items.reduce((sum, item) => sum + item.amount, 0);
+  const selectedItem = items.find((i) => i.label === selectedLabel) ?? null;
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-4 flex items-center gap-2">
-        <Icon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-        <h2 className="text-sm font-semibold">{title}</h2>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Icon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+          <h2 className="text-sm font-semibold">{title}</h2>
+        </div>
+        {items.length > 0 && (
+          <span className="text-[11px] text-slate-400">Ketuk untuk detail</span>
+        )}
       </div>
+
+      {selectedItem && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100 px-3 py-2 text-xs dark:bg-slate-800">
+          <span className="font-semibold text-slate-900 dark:text-slate-100">
+            {selectedItem.label}
+          </span>
+          <span className="text-slate-600 dark:text-slate-300">
+            <strong>{formatIDR(selectedItem.amount)}</strong> · {selectedItem.count}x
+            {total > 0
+              ? ` · ${Math.round((selectedItem.amount / total) * 100)}%`
+              : ""}
+          </span>
+        </div>
+      )}
 
       {items.length === 0 ? (
         <p className="py-6 text-center text-xs text-slate-400">{emptyText}</p>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {items.map((item, idx) => {
             const pct = total > 0 ? Math.round((item.amount / total) * 100) : 0;
+            const isSelected = selectedLabel === item.label;
             return (
-              <div
+              <button
                 key={item.label}
-                className="group space-y-1 rounded-lg transition-colors"
+                type="button"
+                onClick={() =>
+                  setSelectedLabel(isSelected ? null : item.label)
+                }
+                className={`group block w-full rounded-xl p-1.5 text-left transition ${
+                  isSelected
+                    ? "bg-slate-100/90 ring-1 ring-slate-300 dark:bg-slate-800/80 dark:ring-slate-700"
+                    : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                }`}
               >
-                <div className="flex items-center justify-between text-xs">
+                <div className="mb-1 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-700 transition-colors group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white">
                     {item.label}{" "}
                     <span className="text-slate-400">({item.count}x)</span>
@@ -107,7 +137,7 @@ function BreakdownCard({
                     }}
                   />
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

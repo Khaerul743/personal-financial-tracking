@@ -57,9 +57,24 @@ body {
   animation: barGrowY 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes lineDraw {
+  from {
+    stroke-dashoffset: 1600;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-line-draw {
+  stroke-dasharray: 1600;
+  animation: lineDraw 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-bar-x,
-  .animate-bar-y {
+  .animate-bar-y,
+  .animate-line-draw {
     animation: none;
   }
 }
