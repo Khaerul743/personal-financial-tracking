@@ -80,12 +80,15 @@ function BreakdownCard({
         <p className="py-6 text-center text-xs text-slate-400">{emptyText}</p>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => {
+          {items.map((item, idx) => {
             const pct = total > 0 ? Math.round((item.amount / total) * 100) : 0;
             return (
-              <div key={item.label} className="space-y-1">
+              <div
+                key={item.label}
+                className="group space-y-1 rounded-lg transition-colors"
+              >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                  <span className="font-medium text-slate-700 transition-colors group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white">
                     {item.label}{" "}
                     <span className="text-slate-400">({item.count}x)</span>
                   </span>
@@ -96,9 +99,10 @@ function BreakdownCard({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                   <div
-                    className={`h-full rounded-full ${item.color ? "" : barColorClass}`}
+                    className={`animate-bar-x h-full rounded-full transition-opacity group-hover:opacity-85 ${item.color ? "" : barColorClass}`}
                     style={{
                       width: `${Math.max(pct, 3)}%`,
+                      animationDelay: `${idx * 55}ms`,
                       ...(item.color ? { backgroundColor: item.color } : {}),
                     }}
                   />

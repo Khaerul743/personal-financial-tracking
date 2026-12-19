@@ -413,7 +413,7 @@ export function BudgetClient({
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                   <div
-                    className={`h-full rounded-full transition-all ${
+                    className={`animate-bar-x h-full rounded-full transition-all ${
                       overall.status === "over"
                         ? "bg-rose-500"
                         : overall.status === "warn"
@@ -442,7 +442,7 @@ export function BudgetClient({
               Anggaran per Kategori
             </h2>
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {categoryRows.map((row) => {
+              {categoryRows.map((row, idx) => {
                 const st = getBudgetStatus(row.spent, row.limit);
                 const isEditing = editingCatId === row.categoryId;
 
@@ -494,14 +494,17 @@ export function BudgetClient({
                     {row.limit && (
                       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                         <div
-                          className={`h-full rounded-full ${
+                          className={`animate-bar-x h-full rounded-full ${
                             st.status === "over"
                               ? "bg-rose-500"
                               : st.status === "warn"
                                 ? "bg-amber-500"
                                 : "bg-emerald-500"
                           }`}
-                          style={{ width: `${Math.min(st.pct, 100)}%` }}
+                          style={{
+                            width: `${Math.min(st.pct, 100)}%`,
+                            animationDelay: `${idx * 45}ms`,
+                          }}
                         />
                       </div>
                     )}
@@ -559,7 +562,7 @@ export function BudgetClient({
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {goals.map((goal) => {
+              {goals.map((goal, idx) => {
                 const pct =
                   goal.targetAmount > 0
                     ? Math.round((goal.savedAmount / goal.targetAmount) * 100)
@@ -600,8 +603,11 @@ export function BudgetClient({
 
                       <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                         <div
-                          className="h-full rounded-full bg-emerald-500 transition-all"
-                          style={{ width: `${Math.min(pct, 100)}%` }}
+                          className="animate-bar-x h-full rounded-full bg-emerald-500 transition-all"
+                          style={{
+                            width: `${Math.min(pct, 100)}%`,
+                            animationDelay: `${idx * 65}ms`,
+                          }}
                         />
                       </div>
 

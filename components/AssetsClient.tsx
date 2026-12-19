@@ -371,13 +371,13 @@ export function AssetsClient({
             </p>
           ) : (
             <div className="space-y-2.5">
-              {composition.map((c) => {
+              {composition.map((c, idx) => {
                 const pct =
                   totalAssets > 0 ? Math.round((c.amount / totalAssets) * 100) : 0;
                 return (
-                  <div key={c.category} className="space-y-1">
+                  <div key={c.category} className="group space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                      <span className="font-medium text-slate-700 transition-colors group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white">
                         {c.label}
                       </span>
                       <span className="font-semibold">
@@ -387,8 +387,11 @@ export function AssetsClient({
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                       <div
-                        className={`h-full rounded-full ${c.barClass}`}
-                        style={{ width: `${Math.max(pct, 4)}%` }}
+                        className={`animate-bar-x h-full rounded-full transition-opacity group-hover:opacity-85 ${c.barClass}`}
+                        style={{
+                          width: `${Math.max(pct, 4)}%`,
+                          animationDelay: `${idx * 65}ms`,
+                        }}
                       />
                     </div>
                   </div>
@@ -410,24 +413,27 @@ export function AssetsClient({
           </p>
         ) : (
           <div className="flex items-end gap-3 overflow-x-auto pb-2 pt-4">
-            {snapshots.slice(-12).map((s) => {
+            {snapshots.slice(-12).map((s, idx) => {
               const hPct = Math.round((s.totalValue / maxSnapshotVal) * 100);
               return (
                 <div
                   key={s.id}
-                  className="flex min-w-[54px] flex-1 flex-col items-center gap-1.5"
+                  className="group flex min-w-[54px] flex-1 flex-col items-center gap-1.5"
                   title={`${formatMonthLabel(s.monthKey)}: ${formatIDR(s.totalValue)}`}
                 >
-                  <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                  <span className="text-[10px] font-semibold text-slate-600 transition-colors group-hover:text-emerald-600 dark:text-slate-300 dark:group-hover:text-emerald-400">
                     {formatCompactIDR(s.totalValue)}
                   </span>
                   <div className="flex h-32 w-7 items-end rounded-lg bg-slate-100 dark:bg-slate-800 sm:w-9">
                     <div
-                      className="w-full rounded-lg bg-emerald-500 transition-all"
-                      style={{ height: `${Math.max(hPct, 6)}%` }}
+                      className="animate-bar-y w-full rounded-lg bg-emerald-500 transition-opacity group-hover:opacity-85"
+                      style={{
+                        height: `${Math.max(hPct, 6)}%`,
+                        animationDelay: `${idx * 60}ms`,
+                      }}
                     />
                   </div>
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  <span className="text-[11px] font-medium text-slate-500 transition-colors group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-slate-100">
                     {formatMonthLabel(s.monthKey)}
                   </span>
                 </div>

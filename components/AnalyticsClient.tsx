@@ -50,16 +50,16 @@ function RankedBarList({
         <p className="py-6 text-center text-xs text-slate-400">{emptyText}</p>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => {
+          {items.map((item, idx) => {
             const val = sortBy === "count" ? item.count : item.amount;
             const widthPct = maxVal > 0 ? Math.round((val / maxVal) * 100) : 0;
             const sharePct =
               total > 0 ? Math.round((item.amount / total) * 100) : 0;
 
             return (
-              <div key={item.name} className="space-y-1">
+              <div key={item.name} className="group space-y-1">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                  <span className="truncate font-medium text-slate-700 transition-colors group-hover:text-slate-950 dark:text-slate-200 dark:group-hover:text-white">
                     {item.name}{" "}
                     <span className="text-slate-400">({item.count}x)</span>
                   </span>
@@ -72,9 +72,10 @@ function RankedBarList({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                   <div
-                    className={`h-full rounded-full ${item.color ? "" : barColorClass}`}
+                    className={`animate-bar-x h-full rounded-full transition-opacity group-hover:opacity-85 ${item.color ? "" : barColorClass}`}
                     style={{
                       width: `${Math.max(widthPct, 4)}%`,
+                      animationDelay: `${idx * 55}ms`,
                       ...(item.color ? { backgroundColor: item.color } : {}),
                     }}
                   />
@@ -219,26 +220,32 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
         </div>
 
         <div className="grid h-44 grid-cols-6 items-end gap-2 pt-4 sm:gap-4">
-          {data.cycleTrends.map((c) => {
+          {data.cycleTrends.map((c, idx) => {
             const incH = Math.round((c.income / maxCycleVal) * 100);
             const expH = Math.round((c.expense / maxCycleVal) * 100);
             return (
               <div
                 key={c.label}
-                className="flex h-full flex-col items-center justify-end gap-1.5"
+                className="group flex h-full flex-col items-center justify-end gap-1.5"
                 title={`${c.label}\nMasuk: ${formatIDR(c.income)}\nKeluar: ${formatIDR(c.expense)}`}
               >
                 <div className="flex h-full w-full items-end justify-center gap-1">
                   <div
-                    className="w-3 rounded-t-md bg-emerald-500 sm:w-5"
-                    style={{ height: `${Math.max(incH, c.income > 0 ? 4 : 1)}%` }}
+                    className="animate-bar-y w-3 rounded-t-md bg-emerald-500 transition-opacity group-hover:opacity-85 sm:w-5"
+                    style={{
+                      height: `${Math.max(incH, c.income > 0 ? 4 : 1)}%`,
+                      animationDelay: `${idx * 65}ms`,
+                    }}
                   />
                   <div
-                    className="w-3 rounded-t-md bg-rose-500 sm:w-5"
-                    style={{ height: `${Math.max(expH, c.expense > 0 ? 4 : 1)}%` }}
+                    className="animate-bar-y w-3 rounded-t-md bg-rose-500 transition-opacity group-hover:opacity-85 sm:w-5"
+                    style={{
+                      height: `${Math.max(expH, c.expense > 0 ? 4 : 1)}%`,
+                      animationDelay: `${idx * 65 + 40}ms`,
+                    }}
                   />
                 </div>
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <span className="text-[11px] font-medium text-slate-500 transition-colors group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-slate-100">
                   {c.shortLabel}
                 </span>
               </div>
@@ -258,21 +265,24 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
           </p>
         ) : (
           <div className="flex gap-2 overflow-x-auto pb-2">
-            {data.dailyTrends.map((d) => {
+            {data.dailyTrends.map((d, idx) => {
               const hPct = Math.round((d.amount / maxDailyVal) * 100);
               return (
                 <div
                   key={d.dayLabel}
-                  className="flex min-w-[44px] flex-col items-center gap-1"
+                  className="group flex min-w-[44px] flex-col items-center gap-1"
                   title={`${d.dayLabel}: ${formatIDR(d.amount)}`}
                 >
-                  <span className="text-[10px] font-medium text-slate-400">
+                  <span className="text-[10px] font-medium text-slate-400 transition-colors group-hover:text-slate-700 dark:group-hover:text-slate-200">
                     {Math.round(d.amount / 1000)}rb
                   </span>
                   <div className="flex h-24 w-5 items-end rounded-md bg-slate-100 dark:bg-slate-800">
                     <div
-                      className="w-full rounded-md bg-rose-500"
-                      style={{ height: `${Math.max(hPct, 6)}%` }}
+                      className="animate-bar-y w-full rounded-md bg-rose-500 transition-opacity group-hover:opacity-85"
+                      style={{
+                        height: `${Math.max(hPct, 6)}%`,
+                        animationDelay: `${Math.min(idx * 30, 450)}ms`,
+                      }}
                     />
                   </div>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400">
