@@ -5,6 +5,7 @@ import {
   BreakdownItem,
   BudgetWarning,
   DashboardClient,
+  PaymentMethodBreakdown,
 } from "@/components/DashboardClient";
 import { requireAuth } from "@/lib/auth-guard";
 import { getCycleRange } from "@/lib/cycle";
@@ -21,75 +22,61 @@ async function DashboardContent({
   const parsedOffset = Number(resolvedParams.offset ?? "0");
   const cycleOffset = Number.isFinite(parsedOffset) ? Math.trunc(parsedOffset) : 0;
 
-  const [
-    settings,
-    allIncomeAgg,
-    allExpenseAgg,
-    allocatedAgg,
-    categories,
-    categoryBudgets,
-    paymentMethods,
-    places,
-  ] = await Promise.all([
-    prisma.appSettings.findUnique({ where: { id: 1 } }),
-    prisma.transaction.aggregate({
-      where: { type: TransactionType.INCOME },
-      _sum: { amount: true },
-    }),
-    prisma.transaction.aggregate({
-      where: { type: TransactionType.EXPENSE },
-      _sum: { amount: true },
-    }),
-    prisma.savingAllocation.aggregate({
-      _sum: { amount: true },
-    }),
-    prisma.category.findMany({
-      include: { items: { orderBy: { name: "asc" } } },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    }),
-    prisma.categoryBudget.findMany({
-      include: { category: { select: { id: true, name: true } } },
-    }),
-    prisma.paymentMethod.findMany({
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    }),
-    prisma.place.findMany({ orderBy: { name: "asc" } }),
-  ]);
+  const [settings, categories, categoryBudgets, paymentMethods, places] =
+    await Promise.all([
+      prisma.appSettings.findUnique({ where: { id: 1 } }),
+      prisma.category.findMany({
+        where: { type: TransactionType.EXPENSE },
+        include: { items: { orderBy: { name: "asc" } } },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+      prisma.categoryBudget.findMany({
+        include: { category: { select: { id: true, name: true } } },
+      }),
+      prisma.paymentMethod.findMany({
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+      prisma.place.findMany({ orderBy: { name: "asc" } }),
+    ]);
 
   const cycleStartDay = settings?.cycleStartDay ?? 1;
-  const { start, end, label } = getCycleRange(cycleStartDay, new Date(), cycleOffset);
+  const now = new Date();
+  const { start, end, label } = getCycleRange(cycleStartDay, now, cycleOffset);
+  const prevCycle = getCycleRange(cycleStartDay, now, cycleOffset - 1);
 
-  const cycleTransactions = await prisma.transaction.findMany({
-    where: {
-      date: { gte: start, lt: end },
-    },
-    include: {
-      category: { select: { id: true, name: true, color: true } },
-      item: { select: { id: true, name: true } },
-      place: { select: { id: true, name: true } },
-      paymentMethod: { select: { id: true, name: true } },
-    },
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-  });
+  const [cycleTransactions, prevAgg] = await Promise.all([
+    prisma.transaction.findMany({
+      where: {
+        type: TransactionType.EXPENSE,
+        date: { gte: start, lt: end },
+      },
+      include: {
+        category: { select: { id: true, name: true, color: true } },
+        item: { select: { id: true, name: true } },
+        place: { select: { id: true, name: true } },
+        paymentMethod: { select: { id: true, name: true } },
+      },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+    }),
+    prisma.transaction.aggregate({
+      where: {
+        type: TransactionType.EXPENSE,
+        date: { gte: prevCycle.start, lt: prevCycle.end },
+      },
+      _sum: { amount: true },
+    }),
+  ]);
 
-  const totalBalance =
-    (allIncomeAgg._sum.amount ?? 0) - (allExpenseAgg._sum.amount ?? 0);
-  const totalAllocated = allocatedAgg._sum.amount ?? 0;
-
-  let cycleIncome = 0;
   let cycleExpense = 0;
-
-  const pmMap = new Map<string, BreakdownItem>();
+  const pmMap = new Map<
+    string,
+    { id: string | null; label: string; amount: number; count: number; items: Map<string, number> }
+  >();
   const catMap = new Map<string, BreakdownItem>();
   const catSpentById = new Map<string, number>();
   const placeMap = new Map<string, BreakdownItem>();
 
   for (const tx of cycleTransactions) {
-    if (tx.type === TransactionType.INCOME) {
-      cycleIncome += tx.amount;
-      continue;
-    }
-
     cycleExpense += tx.amount;
     if (tx.categoryId) {
       catSpentById.set(
@@ -98,11 +85,20 @@ async function DashboardContent({
       );
     }
 
+    const pmKey = tx.paymentMethod?.id ?? "none";
     const pmLabel = tx.paymentMethod?.name ?? "Tidak dicatat";
-    const pmCurr = pmMap.get(pmLabel) ?? { label: pmLabel, amount: 0, count: 0 };
+    const pmCurr = pmMap.get(pmKey) ?? {
+      id: tx.paymentMethod?.id ?? null,
+      label: pmLabel,
+      amount: 0,
+      count: 0,
+      items: new Map<string, number>(),
+    };
     pmCurr.amount += tx.amount;
     pmCurr.count += 1;
-    pmMap.set(pmLabel, pmCurr);
+    const itemLabel = tx.item?.name ?? tx.category?.name ?? "Lainnya";
+    pmCurr.items.set(itemLabel, (pmCurr.items.get(itemLabel) ?? 0) + tx.amount);
+    pmMap.set(pmKey, pmCurr);
 
     const catLabel = tx.category?.name ?? "Tanpa Kategori";
     const catCurr = catMap.get(catLabel) ?? {
@@ -126,6 +122,29 @@ async function DashboardContent({
       placeMap.set(tx.place.name, placeCurr);
     }
   }
+
+  const byPaymentMethod: PaymentMethodBreakdown[] = [...pmMap.values()]
+    .map((pm) => ({
+      id: pm.id,
+      label: pm.label,
+      amount: pm.amount,
+      count: pm.count,
+      topItems: [...pm.items.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([name, amount]) => ({ name, amount })),
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const prevCycleExpense = prevAgg._sum.amount ?? 0;
+  const daysElapsed = Math.max(
+    1,
+    Math.ceil(
+      (Math.min(now.getTime(), end.getTime()) - start.getTime()) /
+        (1000 * 60 * 60 * 24),
+    ),
+  );
+  const avgDailyExpense = Math.round(cycleExpense / daysElapsed);
 
   const budgetWarnings: BudgetWarning[] = [];
   if (settings?.monthlyBudgetLimit && settings.monthlyBudgetLimit > 0) {
@@ -155,14 +174,14 @@ async function DashboardContent({
   return (
     <AppShell>
       <DashboardClient
-        totalBalance={totalBalance}
-        totalAllocated={totalAllocated}
-        cycleIncome={cycleIncome}
         cycleExpense={cycleExpense}
+        prevCycleExpense={prevCycleExpense}
+        avgDailyExpense={avgDailyExpense}
+        transactionCount={cycleTransactions.length}
         cycleLabel={label}
         cycleOffset={cycleOffset}
         budgetWarnings={budgetWarnings}
-        byPaymentMethod={[...pmMap.values()].sort(sortDesc)}
+        byPaymentMethod={byPaymentMethod}
         byCategory={[...catMap.values()].sort(sortDesc).slice(0, 8)}
         byPlace={[...placeMap.values()].sort(sortDesc).slice(0, 8)}
         recentTransactions={cycleTransactions.slice(0, 8).map((tx) => ({

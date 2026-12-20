@@ -17,6 +17,7 @@ interface TransactionsClientProps {
   categories: CategoryOption[];
   paymentMethods: PaymentMethodOption[];
   places: PlaceOption[];
+  initialMethodFilter?: string;
 }
 
 export function TransactionsClient({
@@ -24,16 +25,14 @@ export function TransactionsClient({
   categories,
   paymentMethods,
   places,
+  initialMethodFilter = "",
 }: TransactionsClientProps) {
   const router = useRouter();
   const [transactions, setTransactions] =
     useState<TransactionRecord[]>(initialTransactions);
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"ALL" | "INCOME" | "EXPENSE">(
-    "ALL",
-  );
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [methodFilter, setMethodFilter] = useState("");
+  const [methodFilter, setMethodFilter] = useState(initialMethodFilter);
   const [placeFilter, setPlaceFilter] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TransactionRecord | null>(null);
@@ -41,7 +40,6 @@ export function TransactionsClient({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return transactions.filter((tx) => {
-      if (typeFilter !== "ALL" && tx.type !== typeFilter) return false;
       if (categoryFilter && tx.category?.id !== categoryFilter) return false;
       if (methodFilter && tx.paymentMethod?.id !== methodFilter) return false;
       if (placeFilter && tx.place?.id !== placeFilter) return false;
@@ -59,7 +57,12 @@ export function TransactionsClient({
       }
       return true;
     });
-  }, [transactions, search, typeFilter, categoryFilter, methodFilter, placeFilter]);
+  }, [transactions, search, categoryFilter, methodFilter, placeFilter]);
+
+  const filteredTotal = useMemo(
+    () => filtered.reduce((sum, tx) => sum + tx.amount, 0),
+    [filtered],
+  );
 
   function handleSaved(saved: TransactionRecord) {
     setTransactions((prev) => {
@@ -73,7 +76,7 @@ export function TransactionsClient({
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Hapus transaksi ini?")) return;
+    if (!confirm("Hapus pengeluaran ini?")) return;
     const res = await fetch(`/api/transactions/${id}`, { method: "DELETE" });
     if (res.ok) {
       setTransactions((prev) => prev.filter((t) => t.id !== id));
@@ -86,10 +89,10 @@ export function TransactionsClient({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-            Riwayat Transaksi
+            Riwayat Pengeluaran
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Kelola pemasukan dan pengeluaran harianmu.
+            Filter berdasarkan metode pembayaran, kategori, atau tempat.
           </p>
         </div>
         <button
@@ -98,10 +101,10 @@ export function TransactionsClient({
             setEditing(null);
             setModalOpen(true);
           }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700"
         >
           <Plus className="h-4 w-4" />
-          Catat Transaksi
+          Catat Pengeluaran
         </button>
       </div>
 
@@ -113,21 +116,22 @@ export function TransactionsClient({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari item, tempat, atau catatan..."
+            placeholder="Cari item, tempat, metode, atau catatan..."
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
           />
         </div>
 
         <select
-          value={typeFilter}
-          onChange={(e) =>
-            setTypeFilter(e.target.value as "ALL" | "INCOME" | "EXPENSE")
-          }
+          value={methodFilter}
+          onChange={(e) => setMethodFilter(e.target.value)}
           className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-800"
         >
-          <option value="ALL">Semua Tipe</option>
-          <option value="EXPENSE">Pengeluaran</option>
-          <option value="INCOME">Pemasukan</option>
+          <option value="">Semua Metode</option>
+          {paymentMethods.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
         </select>
 
         <select
@@ -143,109 +147,92 @@ export function TransactionsClient({
           ))}
         </select>
 
-        <div className="grid grid-cols-2 gap-2">
-          <select
-            value={methodFilter}
-            onChange={(e) => setMethodFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-800"
-          >
-            <option value="">Metode</option>
-            {paymentMethods.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
+        <select
+          value={placeFilter}
+          onChange={(e) => setPlaceFilter(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-800"
+        >
+          <option value="">Semua Tempat</option>
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
 
-          <select
-            value={placeFilter}
-            onChange={(e) => setPlaceFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-800"
-          >
-            <option value="">Tempat</option>
-            {places.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
+      {/* Filtered Total Summary */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <span className="text-slate-500 dark:text-slate-400">
+          Menampilkan <strong>{filtered.length}</strong> pengeluaran
+        </span>
+        <span className="font-semibold text-rose-600 dark:text-rose-400">
+          Total: {formatIDR(filteredTotal)}
+        </span>
       </div>
 
       {/* Transaction List */}
       <div className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
         {filtered.length === 0 ? (
           <p className="py-12 text-center text-sm text-slate-400">
-            Tidak ada transaksi yang cocok dengan filter.
+            Tidak ada pengeluaran yang cocok dengan filter.
           </p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {filtered.map((tx) => {
-              const isIncome = tx.type === "INCOME";
-              return (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                      <span className="truncate">
-                        {tx.item?.name ||
-                          tx.category?.name ||
-                          (isIncome ? "Pemasukan" : "Pengeluaran")}
-                      </span>
-                      {tx.place && (
-                        <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
-                          {tx.place.name}
-                        </span>
-                      )}
-                      {tx.paymentMethod && (
-                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {tx.paymentMethod.name}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-400">
-                      {formatDateID(tx.date)}
-                      {tx.category && ` · ${tx.category.name}`}
-                      {tx.description && ` · ${tx.description}`}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span
-                      className={`text-sm font-semibold ${
-                        isIncome
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-rose-600 dark:text-rose-400"
-                      }`}
-                    >
-                      {isIncome ? "+" : "-"}
-                      {formatIDR(tx.amount)}
+            {filtered.map((tx) => (
+              <div
+                key={tx.id}
+                className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                    <span className="truncate">
+                      {tx.item?.name || tx.category?.name || "Pengeluaran"}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditing(tx);
-                        setModalOpen(true);
-                      }}
-                      aria-label="Edit transaksi"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(tx.id)}
-                      aria-label="Hapus transaksi"
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {tx.place && (
+                      <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                        {tx.place.name}
+                      </span>
+                    )}
+                    {tx.paymentMethod && (
+                      <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                        {tx.paymentMethod.name}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-400">
+                    {formatDateID(tx.date)}
+                    {tx.category && ` · ${tx.category.name}`}
+                    {tx.description && ` · ${tx.description}`}
                   </div>
                 </div>
-              );
-            })}
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+                    -{formatIDR(tx.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(tx);
+                      setModalOpen(true);
+                    }}
+                    aria-label="Edit pengeluaran"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(tx.id)}
+                    aria-label="Hapus pengeluaran"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -268,4 +255,3 @@ export function TransactionsClient({
     </div>
   );
 }
-

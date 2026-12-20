@@ -34,7 +34,6 @@ export function CategoriesClient({
   const [places, setPlaces] = useState<PlaceWithCount[]>(initialPlaces);
 
   const [newCatName, setNewCatName] = useState("");
-  const [newCatType, setNewCatType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
   const [itemInputs, setItemInputs] = useState<Record<string, string>>({});
   const [newPlaceName, setNewPlaceName] = useState("");
 
@@ -46,7 +45,7 @@ export function CategoriesClient({
     const res = await fetch("/api/categories", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, type: newCatType }),
+      body: JSON.stringify({ name, type: "EXPENSE" }),
     });
     if (res.ok) {
       const data = (await res.json()) as { category: CategoryWithItems };
@@ -154,19 +153,9 @@ export function CategoriesClient({
             type="text"
             value={newCatName}
             onChange={(e) => setNewCatName(e.target.value)}
-            placeholder="Nama kategori..."
+            placeholder="Nama kategori pengeluaran..."
             className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
           />
-          <select
-            value={newCatType}
-            onChange={(e) =>
-              setNewCatType(e.target.value as "EXPENSE" | "INCOME")
-            }
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none dark:border-slate-700 dark:bg-slate-800"
-          >
-            <option value="EXPENSE">Pengeluaran</option>
-            <option value="INCOME">Pemasukan</option>
-          </select>
           <button
             type="submit"
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"

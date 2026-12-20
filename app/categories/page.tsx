@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { TransactionType } from "@prisma/client";
 import { AppShell } from "@/components/AppShell";
 import { CategoriesClient } from "@/components/CategoriesClient";
 import { requireAuth } from "@/lib/auth-guard";
@@ -9,11 +10,12 @@ async function CategoriesContent() {
 
   const [categories, places] = await Promise.all([
     prisma.category.findMany({
+      where: { type: TransactionType.EXPENSE },
       include: {
         items: { orderBy: { name: "asc" } },
         _count: { select: { transactions: true } },
       },
-      orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     prisma.place.findMany({
       include: { _count: { select: { transactions: true } } },

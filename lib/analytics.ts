@@ -5,7 +5,6 @@ import { prisma } from "./prisma";
 export interface CycleTrendPoint {
   label: string;
   shortLabel: string;
-  income: number;
   expense: number;
 }
 
@@ -38,7 +37,7 @@ export interface AnalyticsPayload {
   currentExpense: number;
   previousExpense: number;
   expenseDeltaPct: number | null;
-  currentIncome: number;
+  transactionCount: number;
   avgDailyExpense: number;
   cycleTrends: CycleTrendPoint[];
   dailyComparison: DailyComparisonPoint[];
@@ -72,6 +71,7 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
 
   const transactions = await prisma.transaction.findMany({
     where: {
+      type: TransactionType.EXPENSE,
       date: { gte: earliestStart, lt: latestEnd },
     },
     include: {
@@ -84,12 +84,10 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
   });
 
   const cycleTrends: CycleTrendPoint[] = cycles.map((c) => {
-    let income = 0;
     let expense = 0;
     for (const tx of transactions) {
       if (tx.date >= c.start && tx.date < c.end) {
-        if (tx.type === TransactionType.INCOME) income += tx.amount;
-        else expense += tx.amount;
+        expense += tx.amount;
       }
     }
     const shortFmt = new Intl.DateTimeFormat("id-ID", {
@@ -99,7 +97,6 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     return {
       label: c.label,
       shortLabel: shortFmt.format(c.start),
-      income,
       expense,
     };
   });
@@ -115,7 +112,6 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
   );
   const prevExpense = cycleTrends[cycleTrends.length - 2]?.expense ?? 0;
   const currentExpense = cycleTrends[cycleTrends.length - 1]?.expense ?? 0;
-  const currentIncome = cycleTrends[cycleTrends.length - 1]?.income ?? 0;
 
   const expenseDeltaPct =
     prevExpense > 0
@@ -310,20 +306,13 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     });
   }
 
-  if (currentIncome > 0 && currentExpense > currentIncome) {
-    insights.push({
-      id: "deficit",
-      tone: "warn",
-      title: "Pengeluaran melebihi pemasukan siklus ini",
-      detail: `Defisit sebesar ${formatIDR(currentExpense - currentIncome)}. Pertimbangkan menahan pengeluaran non-esensial.`,
-    });
-  } else if (insights.length === 0) {
+  if (insights.length === 0) {
     insights.push({
       id: "empty",
       tone: "info",
-      title: "Terus catat transaksimu",
+      title: "Terus catat pengeluaranmu",
       detail:
-        "Semakin rutin transaksi dicatat beserta item & tempatnya, semakin akurat analisis pola pengeluaranmu.",
+        "Semakin rutin pengeluaran dicatat beserta metode pembayaran, item & tempatnya, semakin akurat analisis pola pengeluaranmu.",
     });
   }
 
@@ -332,7 +321,7 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     currentExpense,
     previousExpense: prevExpense,
     expenseDeltaPct,
-    currentIncome,
+    transactionCount: activeTxs.length,
     avgDailyExpense,
     cycleTrends,
     dailyComparison,

@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { TransactionType } from "@prisma/client";
 import { AppShell } from "@/components/AppShell";
 import { AssetsClient } from "@/components/AssetsClient";
 import { requireAuth } from "@/lib/auth-guard";
@@ -9,38 +8,23 @@ import { prisma } from "@/lib/prisma";
 async function AssetsContent() {
   await requireAuth();
 
-  const [assets, snapshots, allIncomeAgg, allExpenseAgg, allocatedAgg] =
-    await Promise.all([
-      prisma.asset.findMany({
-        orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
-      }),
-      prisma.assetSnapshot.findMany({
-        include: {
-          items: {
-            include: {
-              asset: { select: { id: true, name: true, category: true } },
-            },
+  const [assets, snapshots] = await Promise.all([
+    prisma.asset.findMany({
+      orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
+    }),
+    prisma.assetSnapshot.findMany({
+      include: {
+        items: {
+          include: {
+            asset: { select: { id: true, name: true, category: true } },
           },
         },
-        orderBy: { monthKey: "asc" },
-      }),
-      prisma.transaction.aggregate({
-        where: { type: TransactionType.INCOME },
-        _sum: { amount: true },
-      }),
-      prisma.transaction.aggregate({
-        where: { type: TransactionType.EXPENSE },
-        _sum: { amount: true },
-      }),
-      prisma.savingAllocation.aggregate({
-        _sum: { amount: true },
-      }),
-    ]);
+      },
+      orderBy: { monthKey: "asc" },
+    }),
+  ]);
 
   const currentMonthKey = toJakartaDateInputValue(new Date()).slice(0, 7);
-  const appBalanceRef =
-    (allIncomeAgg._sum.amount ?? 0) - (allExpenseAgg._sum.amount ?? 0);
-  const appAllocatedRef = allocatedAgg._sum.amount ?? 0;
 
   return (
     <AppShell>
@@ -54,8 +38,6 @@ async function AssetsContent() {
           items: s.items,
         }))}
         currentMonthKey={currentMonthKey}
-        appBalanceRef={appBalanceRef}
-        appAllocatedRef={appAllocatedRef}
       />
     </AppShell>
   );
@@ -74,4 +56,3 @@ export default function AssetsPage() {
     </Suspense>
   );
 }
-

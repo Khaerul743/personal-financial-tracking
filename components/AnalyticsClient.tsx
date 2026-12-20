@@ -149,7 +149,7 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
 
   const maxCycleVal = Math.max(
     1,
-    ...data.cycleTrends.flatMap((c) => [c.income, c.expense]),
+    ...data.cycleTrends.map((c) => c.expense),
   );
 
   const selectedCycle = data.cycleTrends[selectedCycleIdx] ?? null;
@@ -261,10 +261,10 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            Pemasukan Siklus Ini
+            Jumlah Transaksi Siklus Ini
           </div>
-          <div className="mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400">
-            {formatIDR(data.currentIncome)}
+          <div className="mt-1 text-xl font-bold text-slate-900 dark:text-slate-100">
+            {data.transactionCount}x
           </div>
           <div className="mt-1 text-xs text-slate-400">
             Siklus lalu: {formatIDR(data.previousExpense)} keluar
@@ -541,45 +541,29 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-slate-500" />
+            <BarChart3 className="h-4 w-4 text-rose-500" />
             <div>
               <h2 className="text-sm font-semibold">
-                Perbandingan 6 Siklus Terakhir
+                Pengeluaran 6 Siklus Terakhir
               </h2>
               <p className="text-[11px] text-slate-400">
                 Ketuk batang siklus untuk melihat detail nominal
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
-              Pemasukan
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-xs bg-rose-500" />
-              Pengeluaran
-            </span>
-          </div>
         </div>
 
         {selectedCycle && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100 px-3.5 py-2.5 text-xs dark:bg-slate-800">
             <span className="font-semibold">{selectedCycle.label}</span>
-            <div className="flex flex-wrap gap-3">
-              <span className="text-emerald-600 dark:text-emerald-400">
-                Masuk: <strong>{formatIDR(selectedCycle.income)}</strong>
-              </span>
-              <span className="text-rose-600 dark:text-rose-400">
-                Keluar: <strong>{formatIDR(selectedCycle.expense)}</strong>
-              </span>
-            </div>
+            <span className="text-rose-600 dark:text-rose-400">
+              Total Pengeluaran: <strong>{formatIDR(selectedCycle.expense)}</strong>
+            </span>
           </div>
         )}
 
         <div className="grid h-44 grid-cols-6 items-end gap-2 pt-4 sm:gap-4">
           {data.cycleTrends.map((c, idx) => {
-            const incH = Math.round((c.income / maxCycleVal) * 100);
             const expH = Math.round((c.expense / maxCycleVal) * 100);
             const isSelected = selectedCycleIdx === idx;
             return (
@@ -593,21 +577,21 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
                     : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
                 }`}
               >
-                <div className="flex h-full w-full items-end justify-center gap-1">
-                  <div
-                    className="animate-bar-y w-3 rounded-t-md bg-emerald-500 transition-opacity group-hover:opacity-85 sm:w-5"
-                    style={{
-                      height: `${Math.max(incH, c.income > 0 ? 4 : 1)}%`,
-                      animationDelay: `${idx * 65}ms`,
-                    }}
-                  />
-                  <div
-                    className="animate-bar-y w-3 rounded-t-md bg-rose-500 transition-opacity group-hover:opacity-85 sm:w-5"
-                    style={{
-                      height: `${Math.max(expH, c.expense > 0 ? 4 : 1)}%`,
-                      animationDelay: `${idx * 65 + 40}ms`,
-                    }}
-                  />
+                <div className="flex h-full w-full items-end justify-center">
+                  <div className="flex h-full flex-col items-center justify-end">
+                    {isSelected && (
+                      <span className="mb-1 text-[9px] font-bold text-rose-600 dark:text-rose-400">
+                        {formatCompactIDR(c.expense)}
+                      </span>
+                    )}
+                    <div
+                      className="animate-bar-y w-5 rounded-t-md bg-rose-500 transition-opacity group-hover:opacity-85 sm:w-8"
+                      style={{
+                        height: `${Math.max(expH, c.expense > 0 ? 4 : 1)}%`,
+                        animationDelay: `${idx * 65}ms`,
+                      }}
+                    />
+                  </div>
                 </div>
                 <span className="text-[11px] font-medium text-slate-500 transition-colors group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-slate-100">
                   {c.shortLabel}

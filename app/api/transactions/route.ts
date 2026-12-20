@@ -28,7 +28,6 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const type = searchParams.get("type") as TransactionType | null;
   const categoryId = searchParams.get("categoryId");
   const paymentMethodId = searchParams.get("paymentMethodId");
   const placeId = searchParams.get("placeId");
@@ -36,10 +35,9 @@ export async function GET(request: Request) {
   const from = searchParams.get("from");
   const to = searchParams.get("to");
 
-  const where: Record<string, unknown> = {};
-  if (type === "INCOME" || type === "EXPENSE") {
-    where.type = type;
-  }
+  const where: Record<string, unknown> = {
+    type: TransactionType.EXPENSE,
+  };
   if (categoryId) where.categoryId = categoryId;
   if (paymentMethodId) where.paymentMethodId = paymentMethodId;
   if (placeId) where.placeId = placeId;
@@ -91,10 +89,6 @@ export async function POST(request: Request) {
     paymentMethodId?: string | null;
   };
 
-  if (body.type !== "INCOME" && body.type !== "EXPENSE") {
-    return NextResponse.json({ error: "Tipe transaksi tidak valid." }, { status: 400 });
-  }
-
   const amount = Math.round(Number(body.amount));
   if (!Number.isFinite(amount) || amount <= 0) {
     return NextResponse.json({ error: "Nominal harus lebih dari 0." }, { status: 400 });
@@ -105,7 +99,7 @@ export async function POST(request: Request) {
 
   const transaction = await prisma.transaction.create({
     data: {
-      type: body.type,
+      type: TransactionType.EXPENSE,
       amount,
       date,
       description: body.description?.trim() || null,

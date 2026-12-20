@@ -9,11 +9,12 @@ export async function GET() {
   }
 
   const categories = await prisma.category.findMany({
+    where: { type: TransactionType.EXPENSE },
     include: {
       items: { orderBy: { name: "asc" } },
       _count: { select: { transactions: true } },
     },
-    orderBy: [{ type: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
 
   return NextResponse.json({ categories });

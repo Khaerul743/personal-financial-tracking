@@ -57,9 +57,6 @@ export function TransactionModal({
   places,
   initial,
 }: TransactionModalProps) {
-  const [type, setType] = useState<"INCOME" | "EXPENSE">(
-    initial?.type ?? "EXPENSE",
-  );
   const [amount, setAmount] = useState<string>(
     initial ? String(initial.amount) : "",
   );
@@ -86,14 +83,14 @@ export function TransactionModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const filteredCategories = useMemo(
-    () => categories.filter((c) => c.type === type),
-    [categories, type],
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === "EXPENSE"),
+    [categories],
   );
 
   const selectedCategory = useMemo(
-    () => filteredCategories.find((c) => c.id === categoryId) ?? null,
-    [filteredCategories, categoryId],
+    () => expenseCategories.find((c) => c.id === categoryId) ?? null,
+    [expenseCategories, categoryId],
   );
 
   const activeMethods = useMemo(
@@ -102,12 +99,6 @@ export function TransactionModal({
   );
 
   if (!open) return null;
-
-  function handleTypeChange(nextType: "INCOME" | "EXPENSE") {
-    setType(nextType);
-    setCategoryId("");
-    setItemId("");
-  }
 
   function handleCategoryChange(nextCatId: string) {
     setCategoryId(nextCatId);
@@ -127,12 +118,12 @@ export function TransactionModal({
     setSaving(true);
     try {
       const payload = {
-        type,
+        type: "EXPENSE" as const,
         amount: parsedAmount,
         date,
         categoryId: categoryId || null,
-        itemId: type === "EXPENSE" ? itemId || null : null,
-        placeName: type === "EXPENSE" ? placeName.trim() || null : null,
+        itemId: itemId || null,
+        placeName: placeName.trim() || null,
         paymentMethodId: paymentMethodId || null,
         description: description.trim() || null,
       };
@@ -154,7 +145,7 @@ export function TransactionModal({
       };
 
       if (!res.ok || !data.transaction) {
-        setError(data.error ?? "Gagal menyimpan transaksi.");
+        setError(data.error ?? "Gagal menyimpan pengeluaran.");
         return;
       }
 
@@ -174,7 +165,7 @@ export function TransactionModal({
       <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-lg sm:rounded-2xl dark:bg-slate-900">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">
-            {initial ? "Edit Transaksi" : "Catat Transaksi"}
+            {initial ? "Edit Pengeluaran" : "Catat Pengeluaran"}
           </h2>
           <button
             type="button"
@@ -187,32 +178,6 @@ export function TransactionModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Type Switch */}
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => handleTypeChange("EXPENSE")}
-              className={`rounded-lg py-2 text-sm font-semibold transition ${
-                type === "EXPENSE"
-                  ? "bg-rose-600 text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-300"
-              }`}
-            >
-              Pengeluaran
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTypeChange("INCOME")}
-              className={`rounded-lg py-2 text-sm font-semibold transition ${
-                type === "INCOME"
-                  ? "bg-emerald-600 text-white shadow-sm"
-                  : "text-slate-600 dark:text-slate-300"
-              }`}
-            >
-              Pemasukan
-            </button>
-          </div>
-
           {/* Amount */}
           <div>
             <div className="mb-1 flex items-center justify-between">
@@ -220,7 +185,7 @@ export function TransactionModal({
                 Nominal (Rp)
               </label>
               {numericPreview > 0 && (
-                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
                   {formatIDR(numericPreview)}
                 </span>
               )}
@@ -232,7 +197,7 @@ export function TransactionModal({
               value={amount}
               onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
               placeholder="Contoh: 25000"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base font-semibold outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base font-semibold outline-none focus:border-rose-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {QUICK_AMOUNTS.map((val) => (
@@ -250,70 +215,6 @@ export function TransactionModal({
             </div>
           </div>
 
-          {/* Category & Item */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                {type === "INCOME" ? "Sumber Pemasukan" : "Kategori"}
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
-              >
-                <option value="">-- Pilih --</option>
-                {filteredCategories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {type === "EXPENSE" && (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Item
-                </label>
-                <select
-                  value={itemId}
-                  onChange={(e) => setItemId(e.target.value)}
-                  disabled={!selectedCategory || selectedCategory.items.length === 0}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800"
-                >
-                  <option value="">-- Pilih Item --</option>
-                  {selectedCategory?.items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {/* Place / Merchant (for Expense) */}
-          {type === "EXPENSE" && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
-                Nama Tempat / Merchant (opsional, otomatis tersimpan)
-              </label>
-              <input
-                type="text"
-                list="place-suggestions"
-                value={placeName}
-                onChange={(e) => setPlaceName(e.target.value)}
-                placeholder="Contoh: Warteg Bahari, Indomaret, Kopi Tuku"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
-              />
-              <datalist id="place-suggestions">
-                {places.map((p) => (
-                  <option key={p.id} value={p.name} />
-                ))}
-              </datalist>
-            </div>
-          )}
-
           {/* Payment Method */}
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -329,7 +230,7 @@ export function TransactionModal({
                     onClick={() => setPaymentMethodId(selected ? "" : pm.id)}
                     className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
                       selected
-                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        ? "border-sky-600 bg-sky-600 text-white"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                     }`}
                   >
@@ -338,6 +239,66 @@ export function TransactionModal({
                 );
               })}
             </div>
+          </div>
+
+          {/* Category & Item */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Kategori
+              </label>
+              <select
+                value={categoryId}
+                onChange={(e) => handleCategoryChange(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option value="">-- Pilih --</option>
+                {expenseCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Item
+              </label>
+              <select
+                value={itemId}
+                onChange={(e) => setItemId(e.target.value)}
+                disabled={!selectedCategory || selectedCategory.items.length === 0}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800"
+              >
+                <option value="">-- Pilih Item --</option>
+                {selectedCategory?.items.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Place / Merchant */}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+              Nama Tempat / Merchant (opsional, otomatis tersimpan)
+            </label>
+            <input
+              type="text"
+              list="place-suggestions"
+              value={placeName}
+              onChange={(e) => setPlaceName(e.target.value)}
+              placeholder="Contoh: Warteg Bahari, Indomaret, Kopi Tuku"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
+            />
+            <datalist id="place-suggestions">
+              {places.map((p) => (
+                <option key={p.id} value={p.name} />
+              ))}
+            </datalist>
           </div>
 
           {/* Date & Description */}
@@ -386,7 +347,7 @@ export function TransactionModal({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
             >
               {saving ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan"}
             </button>
@@ -396,4 +357,3 @@ export function TransactionModal({
     </div>
   );
 }
-

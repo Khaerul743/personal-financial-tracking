@@ -1,14 +1,23 @@
 import { Suspense } from "react";
+import { TransactionType } from "@prisma/client";
 import { AppShell } from "@/components/AppShell";
 import { TransactionsClient } from "@/components/TransactionsClient";
 import { requireAuth } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 
-async function TransactionsContent() {
+async function TransactionsContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ method?: string }>;
+}) {
   await requireAuth();
+
+  const resolvedParams = await searchParams;
+  const initialMethodFilter = resolvedParams.method ?? "";
 
   const [transactions, categories, paymentMethods, places] = await Promise.all([
     prisma.transaction.findMany({
+      where: { type: TransactionType.EXPENSE },
       include: {
         category: { select: { id: true, name: true, color: true } },
         item: { select: { id: true, name: true } },
@@ -16,9 +25,10 @@ async function TransactionsContent() {
         paymentMethod: { select: { id: true, name: true } },
       },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-      take: 200,
+      take: 300,
     }),
     prisma.category.findMany({
+      where: { type: TransactionType.EXPENSE },
       include: { items: { orderBy: { name: "asc" } } },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
@@ -38,12 +48,17 @@ async function TransactionsContent() {
         categories={categories}
         paymentMethods={paymentMethods}
         places={places}
+        initialMethodFilter={initialMethodFilter}
       />
     </AppShell>
   );
 }
 
-export default function TransactionsPage() {
+export default function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ method?: string }>;
+}) {
   return (
     <Suspense
       fallback={
@@ -52,8 +67,7 @@ export default function TransactionsPage() {
         </div>
       }
     >
-      <TransactionsContent />
+      <TransactionsContent searchParams={searchParams} />
     </Suspense>
   );
 }
-

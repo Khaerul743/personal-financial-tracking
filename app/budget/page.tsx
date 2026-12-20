@@ -9,29 +9,14 @@ import { prisma } from "@/lib/prisma";
 async function BudgetContent() {
   await requireAuth();
 
-  const [settings, allIncomeAgg, allExpenseAgg, expenseCategories, savingGoals] =
-    await Promise.all([
-      prisma.appSettings.findUnique({ where: { id: 1 } }),
-      prisma.transaction.aggregate({
-        where: { type: TransactionType.INCOME },
-        _sum: { amount: true },
-      }),
-      prisma.transaction.aggregate({
-        where: { type: TransactionType.EXPENSE },
-        _sum: { amount: true },
-      }),
-      prisma.category.findMany({
-        where: { type: TransactionType.EXPENSE },
-        include: { budget: true },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      }),
-      prisma.savingGoal.findMany({
-        include: {
-          allocations: { orderBy: [{ date: "desc" }, { createdAt: "desc" }] },
-        },
-        orderBy: [{ isCompleted: "asc" }, { createdAt: "asc" }],
-      }),
-    ]);
+  const [settings, expenseCategories] = await Promise.all([
+    prisma.appSettings.findUnique({ where: { id: 1 } }),
+    prisma.category.findMany({
+      where: { type: TransactionType.EXPENSE },
+      include: { budget: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+  ]);
 
   const cycleStartDay = settings?.cycleStartDay ?? 1;
   const { start, end, label } = getCycleRange(cycleStartDay, new Date(), 0);
@@ -55,33 +40,6 @@ async function BudgetContent() {
     }
   }
 
-  const totalBalance =
-    (allIncomeAgg._sum.amount ?? 0) - (allExpenseAgg._sum.amount ?? 0);
-
-  const formattedGoals = savingGoals.map((g) => {
-    const savedAmount = g.allocations.reduce((sum, a) => sum + a.amount, 0);
-    return {
-      id: g.id,
-      name: g.name,
-      targetAmount: g.targetAmount,
-      deadline: g.deadline ? g.deadline.toISOString() : null,
-      color: g.color,
-      isCompleted: g.isCompleted,
-      savedAmount,
-      allocations: g.allocations.map((a) => ({
-        id: a.id,
-        amount: a.amount,
-        note: a.note,
-        date: a.date.toISOString(),
-      })),
-    };
-  });
-
-  const totalAllocated = formattedGoals.reduce(
-    (sum, g) => sum + g.savedAmount,
-    0,
-  );
-
   const categoryRows = expenseCategories.map((cat) => ({
     categoryId: cat.id,
     categoryName: cat.name,
@@ -94,12 +52,9 @@ async function BudgetContent() {
     <AppShell>
       <BudgetClient
         cycleLabel={label}
-        totalBalance={totalBalance}
-        totalAllocated={totalAllocated}
         cycleExpense={cycleExpense}
         monthlyBudgetLimit={settings?.monthlyBudgetLimit ?? null}
         categoryRows={categoryRows}
-        savingGoals={formattedGoals}
       />
     </AppShell>
   );
@@ -110,7 +65,7 @@ export default function BudgetPage() {
     <Suspense
       fallback={
         <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-slate-950">
-          Memuat anggaran & tabungan...
+          Memuat anggaran...
         </div>
       }
     >
