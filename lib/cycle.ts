@@ -1,4 +1,70 @@
 const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface CycleProgress {
+  totalDays: number;
+  daysElapsed: number;
+  daysRemaining: number;
+  avgDailyExpense: number;
+  projectedExpense: number;
+}
+
+function toJakartaDayStartMs(date: Date): number {
+  const local = new Date(date.getTime() + JAKARTA_OFFSET_MS);
+  const startLocal = Date.UTC(
+    local.getUTCFullYear(),
+    local.getUTCMonth(),
+    local.getUTCDate(),
+    0,
+    0,
+    0,
+    0,
+  );
+  return startLocal - JAKARTA_OFFSET_MS;
+}
+
+export function getCycleProgress(
+  start: Date,
+  end: Date,
+  totalExpense: number,
+  now: Date = new Date(),
+  firstTxDate: Date | null = null,
+): CycleProgress {
+  const totalDays = Math.max(
+    1,
+    Math.round((end.getTime() - start.getTime()) / DAY_MS),
+  );
+  const clampedNow = Math.min(now.getTime(), end.getTime());
+  const daysFromCycleStart = Math.min(
+    totalDays,
+    Math.max(1, Math.ceil((clampedNow - start.getTime()) / DAY_MS)),
+  );
+  const daysRemaining = Math.max(0, totalDays - daysFromCycleStart);
+
+  let effectiveStartMs = start.getTime();
+  if (firstTxDate) {
+    const firstDayStartMs = toJakartaDayStartMs(firstTxDate);
+    if (firstDayStartMs > effectiveStartMs && firstDayStartMs < end.getTime()) {
+      effectiveStartMs = firstDayStartMs;
+    }
+  }
+
+  const daysElapsed = Math.max(
+    1,
+    Math.ceil((clampedNow - effectiveStartMs) / DAY_MS),
+  );
+  const rawAvg = totalExpense / daysElapsed;
+  const avgDailyExpense = Math.round(rawAvg);
+  const projectedExpense = Math.round(totalExpense + rawAvg * daysRemaining);
+
+  return {
+    totalDays,
+    daysElapsed,
+    daysRemaining,
+    avgDailyExpense,
+    projectedExpense,
+  };
+}
 
 export interface CycleRange {
   start: Date;

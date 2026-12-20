@@ -1,5 +1,5 @@
 import { TransactionType } from "@prisma/client";
-import { formatIDR, getCycleRange } from "./cycle";
+import { formatIDR, getCycleProgress, getCycleRange } from "./cycle";
 import { prisma } from "./prisma";
 
 export interface CycleTrendPoint {
@@ -263,17 +263,20 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     });
   }
 
-  const daysElapsed = Math.max(
-    1,
-    Math.ceil(
-      (Math.min(now.getTime(), activeCycle.end.getTime()) -
-        activeCycle.start.getTime()) /
-        DAY_MS,
-    ),
+  const firstActiveTxDate = activeTxs.length > 0 ? activeTxs[0].date : null;
+  const {
+    totalDays,
+    daysElapsed,
+    daysRemaining,
+    avgDailyExpense,
+    projectedExpense,
+  } = getCycleProgress(
+    activeCycle.start,
+    activeCycle.end,
+    currentExpense,
+    now,
+    firstActiveTxDate,
   );
-  const avgDailyExpense = Math.round(currentExpense / daysElapsed);
-  const daysRemaining = Math.max(0, activeTotalDays - daysElapsed);
-  const projectedExpense = Math.round(avgDailyExpense * activeTotalDays);
   const monthlyBudgetLimit = settings?.monthlyBudgetLimit ?? null;
   const safeDailyAllowance =
     monthlyBudgetLimit && daysRemaining > 0
@@ -373,7 +376,7 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     avgDailyExpense,
     burnRate: {
       daysElapsed,
-      totalDays: activeTotalDays,
+      totalDays,
       daysRemaining,
       projectedExpense,
       monthlyBudgetLimit,

@@ -8,7 +8,7 @@ import {
   PaymentMethodBreakdown,
 } from "@/components/DashboardClient";
 import { requireAuth } from "@/lib/auth-guard";
-import { getCycleRange } from "@/lib/cycle";
+import { getCycleProgress, getCycleRange } from "@/lib/cycle";
 import { prisma } from "@/lib/prisma";
 
 async function DashboardContent({
@@ -137,19 +137,12 @@ async function DashboardContent({
     .sort((a, b) => b.amount - a.amount);
 
   const prevCycleExpense = prevAgg._sum.amount ?? 0;
-  const totalCycleDays = Math.max(
-    1,
-    Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
-  );
-  const daysElapsed = Math.max(
-    1,
-    Math.ceil(
-      (Math.min(now.getTime(), end.getTime()) - start.getTime()) /
-        (1000 * 60 * 60 * 24),
-    ),
-  );
-  const avgDailyExpense = Math.round(cycleExpense / daysElapsed);
-  const projectedCycleExpense = Math.round(avgDailyExpense * totalCycleDays);
+  const firstTxDate =
+    cycleTransactions.length > 0
+      ? cycleTransactions[cycleTransactions.length - 1].date
+      : null;
+  const { avgDailyExpense, projectedExpense: projectedCycleExpense } =
+    getCycleProgress(start, end, cycleExpense, now, firstTxDate);
 
   const budgetWarnings: BudgetWarning[] = [];
   if (settings?.monthlyBudgetLimit && settings.monthlyBudgetLimit > 0) {
