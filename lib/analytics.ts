@@ -32,6 +32,22 @@ export interface FinancialInsight {
   detail: string;
 }
 
+export interface BurnRateSummary {
+  daysElapsed: number;
+  totalDays: number;
+  daysRemaining: number;
+  projectedExpense: number;
+  monthlyBudgetLimit: number | null;
+  safeDailyAllowance: number | null;
+}
+
+export interface SmallLeaksSummary {
+  totalAmount: number;
+  count: number;
+  sharePct: number;
+  topItems: Array<{ name: string; amount: number; count: number }>;
+}
+
 export interface AnalyticsPayload {
   activeCycleLabel: string;
   currentExpense: number;
@@ -39,6 +55,8 @@ export interface AnalyticsPayload {
   expenseDeltaPct: number | null;
   transactionCount: number;
   avgDailyExpense: number;
+  burnRate: BurnRateSummary;
+  smallLeaks: SmallLeaksSummary;
   cycleTrends: CycleTrendPoint[];
   dailyComparison: DailyComparisonPoint[];
   topCategories: RankedMetric[];
@@ -153,6 +171,7 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
 
   let smallExpenseTotal = 0;
   let smallExpenseCount = 0;
+  const smallItemMap = new Map<string, { name: string; amount: number; count: number }>();
 
   for (const tx of activeTxs) {
     if (tx.type !== TransactionType.EXPENSE) continue;
@@ -165,6 +184,16 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     if (tx.amount <= 25000) {
       smallExpenseTotal += tx.amount;
       smallExpenseCount += 1;
+      const smallName =
+        tx.item?.name ?? tx.description ?? tx.category?.name ?? "Lainnya";
+      const prevSmall = smallItemMap.get(smallName) ?? {
+        name: smallName,
+        amount: 0,
+        count: 0,
+      };
+      prevSmall.amount += tx.amount;
+      prevSmall.count += 1;
+      smallItemMap.set(smallName, prevSmall);
     }
 
     const catName = tx.category?.name ?? "Tanpa Kategori";
@@ -239,10 +268,29 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     Math.ceil(
       (Math.min(now.getTime(), activeCycle.end.getTime()) -
         activeCycle.start.getTime()) /
-        (1000 * 60 * 60 * 24),
+        DAY_MS,
     ),
   );
   const avgDailyExpense = Math.round(currentExpense / daysElapsed);
+  const daysRemaining = Math.max(0, activeTotalDays - daysElapsed);
+  const projectedExpense = Math.round(avgDailyExpense * activeTotalDays);
+  const monthlyBudgetLimit = settings?.monthlyBudgetLimit ?? null;
+  const safeDailyAllowance =
+    monthlyBudgetLimit && daysRemaining > 0
+      ? Math.max(0, Math.round((monthlyBudgetLimit - currentExpense) / daysRemaining))
+      : null;
+
+  const smallLeaks: SmallLeaksSummary = {
+    totalAmount: smallExpenseTotal,
+    count: smallExpenseCount,
+    sharePct:
+      currentExpense > 0
+        ? Math.round((smallExpenseTotal / currentExpense) * 100)
+        : 0,
+    topItems: [...smallItemMap.values()]
+      .sort((a, b) => b.amount - a.amount || b.count - a.count)
+      .slice(0, 3),
+  };
 
   const byAmountDesc = (a: RankedMetric, b: RankedMetric) => b.amount - a.amount;
   const byFreqDesc = (a: RankedMetric, b: RankedMetric) =>
@@ -323,6 +371,15 @@ export async function getAnalyticsData(): Promise<AnalyticsPayload> {
     expenseDeltaPct,
     transactionCount: activeTxs.length,
     avgDailyExpense,
+    burnRate: {
+      daysElapsed,
+      totalDays: activeTotalDays,
+      daysRemaining,
+      projectedExpense,
+      monthlyBudgetLimit,
+      safeDailyAllowance,
+    },
+    smallLeaks,
     cycleTrends,
     dailyComparison,
     topCategories,

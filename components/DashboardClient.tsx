@@ -52,6 +52,7 @@ interface DashboardClientProps {
   cycleExpense: number;
   prevCycleExpense: number;
   avgDailyExpense: number;
+  projectedCycleExpense?: number;
   transactionCount: number;
   cycleLabel: string;
   cycleOffset: number;
@@ -267,6 +268,7 @@ export function DashboardClient({
   cycleExpense,
   prevCycleExpense,
   avgDailyExpense,
+  projectedCycleExpense = 0,
   transactionCount,
   cycleLabel,
   cycleOffset,
@@ -395,7 +397,10 @@ export function DashboardClient({
             {formatIDR(avgDailyExpense)}
           </div>
           <div className="mt-1 text-xs text-slate-400">
-            Estimasi belanja per hari di siklus ini
+            Proyeksi akhir siklus:{" "}
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              {formatIDR(projectedCycleExpense)}
+            </span>
           </div>
         </div>
 

@@ -137,6 +137,10 @@ async function DashboardContent({
     .sort((a, b) => b.amount - a.amount);
 
   const prevCycleExpense = prevAgg._sum.amount ?? 0;
+  const totalCycleDays = Math.max(
+    1,
+    Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
+  );
   const daysElapsed = Math.max(
     1,
     Math.ceil(
@@ -145,6 +149,7 @@ async function DashboardContent({
     ),
   );
   const avgDailyExpense = Math.round(cycleExpense / daysElapsed);
+  const projectedCycleExpense = Math.round(avgDailyExpense * totalCycleDays);
 
   const budgetWarnings: BudgetWarning[] = [];
   if (settings?.monthlyBudgetLimit && settings.monthlyBudgetLimit > 0) {
@@ -177,6 +182,7 @@ async function DashboardContent({
         cycleExpense={cycleExpense}
         prevCycleExpense={prevCycleExpense}
         avgDailyExpense={avgDailyExpense}
+        projectedCycleExpense={projectedCycleExpense}
         transactionCount={cycleTransactions.length}
         cycleLabel={label}
         cycleOffset={cycleOffset}

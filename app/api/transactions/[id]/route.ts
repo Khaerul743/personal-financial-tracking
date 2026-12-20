@@ -90,7 +90,7 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  await prisma.transaction.delete({ where: { id } });
+  await prisma.transaction.deleteMany({ where: { id } });
   return NextResponse.json({ ok: true });
 }
 

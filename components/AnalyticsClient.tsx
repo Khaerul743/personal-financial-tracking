@@ -5,7 +5,9 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  Coins,
   CreditCard,
+  Flame,
   Info,
   LineChart,
   MapPin,
@@ -35,6 +37,7 @@ function RankedBarList({
   barColorClass,
   emptyText,
   sortBy = "amount",
+  headerExtra,
 }: {
   title: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -43,6 +46,7 @@ function RankedBarList({
   barColorClass: string;
   emptyText: string;
   sortBy?: "amount" | "count";
+  headerExtra?: React.ReactNode;
 }) {
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const maxVal =
@@ -56,14 +60,17 @@ function RankedBarList({
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Icon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
           <h2 className="text-sm font-semibold">{title}</h2>
         </div>
-        {items.length > 0 && (
-          <span className="text-[11px] text-slate-400">Ketuk item untuk detail</span>
-        )}
+        {headerExtra ??
+          (items.length > 0 && (
+            <span className="text-[11px] text-slate-400">
+              Ketuk item untuk detail
+            </span>
+          ))}
       </div>
 
       {selectedItem && (
@@ -140,6 +147,7 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
     Math.max(0, data.cycleTrends.length - 1),
   );
   const [lineMode, setLineMode] = useState<"daily" | "cumulative">("daily");
+  const [itemSortMode, setItemSortMode] = useState<"count" | "amount">("count");
   const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(() => {
     const lastActive = [...data.dailyComparison]
       .reverse()
@@ -270,6 +278,132 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
             Siklus lalu: {formatIDR(data.previousExpense)} keluar
           </div>
         </div>
+      </div>
+
+      {/* Burn Rate & Small Leaks Cards */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-orange-500" />
+              <h2 className="text-sm font-semibold">
+                Burn Rate & Proyeksi Akhir Siklus
+              </h2>
+            </div>
+            <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              Hari ke-{data.burnRate.daysElapsed} dari {data.burnRate.totalDays}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                Proyeksi Akhir Siklus
+              </div>
+              <div
+                className={`mt-1 text-lg font-bold ${
+                  data.burnRate.monthlyBudgetLimit &&
+                  data.burnRate.projectedExpense >
+                    data.burnRate.monthlyBudgetLimit
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-slate-900 dark:text-slate-100"
+                }`}
+              >
+                {formatIDR(data.burnRate.projectedExpense)}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {data.burnRate.safeDailyAllowance !== null
+                  ? `Jatah Aman (${data.burnRate.daysRemaining} hari lagi)`
+                  : "Sisa Hari Siklus"}
+              </div>
+              <div className="mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                {data.burnRate.safeDailyAllowance !== null
+                  ? `${formatIDR(data.burnRate.safeDailyAllowance)}/hr`
+                  : `${data.burnRate.daysRemaining} hari`}
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            {data.burnRate.monthlyBudgetLimit ? (
+              data.burnRate.projectedExpense > data.burnRate.monthlyBudgetLimit ? (
+                <>
+                  Dengan laju{" "}
+                  <strong>{formatIDR(data.avgDailyExpense)}/hari</strong>,
+                  proyeksi melewati anggaran{" "}
+                  <strong>{formatIDR(data.burnRate.monthlyBudgetLimit)}</strong>.
+                  {data.burnRate.safeDailyAllowance !== null &&
+                    ` Batasi maksimal ${formatIDR(data.burnRate.safeDailyAllowance)}/hari di sisa siklus.`}
+                </>
+              ) : (
+                <>
+                  Laju pengeluaranmu{" "}
+                  <strong>{formatIDR(data.avgDailyExpense)}/hari</strong> masih
+                  aman di bawah batas anggaran{" "}
+                  <strong>{formatIDR(data.burnRate.monthlyBudgetLimit)}</strong>.
+                </>
+              )
+            ) : (
+              <>
+                Berdasarkan rata-rata{" "}
+                <strong>{formatIDR(data.avgDailyExpense)}/hari</strong>. Atur
+                batas anggaran di menu <strong>Budget</strong> untuk melihat
+                jatah aman harian.
+              </>
+            )}
+          </p>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Coins className="h-4 w-4 text-amber-500" />
+              <h2 className="text-sm font-semibold">
+                Pengeluaran Kecil (≤ Rp 25rb)
+              </h2>
+            </div>
+            <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+              {data.smallLeaks.sharePct}% dari total
+            </span>
+          </div>
+
+          <div className="mb-3 flex items-baseline justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 dark:bg-slate-800/60">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Akumulasi ({data.smallLeaks.count}x transaksi kecil)
+            </span>
+            <span className="text-base font-bold text-amber-600 dark:text-amber-400">
+              {formatIDR(data.smallLeaks.totalAmount)}
+            </span>
+          </div>
+
+          {data.smallLeaks.topItems.length === 0 ? (
+            <p className="py-3 text-center text-xs text-slate-400">
+              Belum ada transaksi kecil (≤ Rp 25rb) di siklus ini.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-slate-400">
+                3 Item Kecil Teratas:
+              </div>
+              {data.smallLeaks.topItems.map((item) => (
+                <div
+                  key={item.name}
+                  className="flex items-center justify-between rounded-lg bg-slate-50/70 px-3 py-1.5 text-xs dark:bg-slate-800/40"
+                >
+                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                    {item.name}{" "}
+                    <span className="text-slate-400">({item.count}x)</span>
+                  </span>
+                  <span className="shrink-0 font-semibold">
+                    {formatIDR(item.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Smart Insights */}
@@ -621,13 +755,47 @@ export function AnalyticsClient({ data }: { data: AnalyticsPayload }) {
           emptyText="Belum ada nama tempat tercatat di siklus ini."
         />
         <RankedBarList
-          title="Item Paling Sering Dibeli"
+          title={
+            itemSortMode === "count"
+              ? "Item Paling Sering Dibeli"
+              : "Item Pengeluaran Terbesar"
+          }
           icon={ShoppingBag}
-          items={data.topItemsByFreq}
+          items={
+            itemSortMode === "count"
+              ? data.topItemsByFreq
+              : data.topItemsBySpend
+          }
           totalRef={data.currentExpense}
-          sortBy="count"
+          sortBy={itemSortMode}
           barColorClass="bg-violet-500"
           emptyText="Belum ada item tercatat di siklus ini."
+          headerExtra={
+            <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-[11px] dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setItemSortMode("count")}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  itemSortMode === "count"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100"
+                    : "text-slate-500"
+                }`}
+              >
+                Frekuensi (x)
+              </button>
+              <button
+                type="button"
+                onClick={() => setItemSortMode("amount")}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  itemSortMode === "amount"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100"
+                    : "text-slate-500"
+                }`}
+              >
+                Total (Rp)
+              </button>
+            </div>
+          }
         />
         <RankedBarList
           title="Pengeluaran per Metode Pembayaran"
